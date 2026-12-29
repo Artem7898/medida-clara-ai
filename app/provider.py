@@ -32,7 +32,8 @@ class ProviderError(Exception):
 
 
 class Ollama:
-    def __init__(self, client: httpx.AsyncClient) -> None:
+    def __init__(self, client: httpx.AsyncClient, model: str = MODEL) -> None:
+        self.model = model
         self.client = client
 
     async def generate(self, text: str, system: str) -> ChatResponse:
@@ -40,7 +41,7 @@ class Ollama:
             response = await self.client.post(
                 "/api/chat",
                 json={
-                    "model": MODEL,
+                    "model": self.model,
                     "stream": False,
                     "keep_alive": "30m",
                     "options": OPTIONS,

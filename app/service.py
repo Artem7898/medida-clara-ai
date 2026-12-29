@@ -10,7 +10,7 @@ from app.extraction import extract
 from app.provider import ChatResponse, ProviderError
 from app.source import SourceError, spans
 
-type Version = Literal["v1", "v2"]
+type Version = Literal["v1", "v2", "v3"]
 DEFAULT_VERSION: Version = "v1"
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_CHARS = 1000
@@ -83,7 +83,7 @@ async def analyze(text: str, prompt_version: Version, provider: Provider) -> Ana
             repair=bool(repair),
         )
         try:
-            facts = extract(text, reply.message.content)
+            facts = extract(text, reply.message.content, contextual=prompt_version == "v3")
         except (ValidationError, SourceError) as exc:
             outcome = "source" if isinstance(exc, SourceError) else "schema"
             attempts.append(attempt.model_copy(update={"outcome": outcome}))

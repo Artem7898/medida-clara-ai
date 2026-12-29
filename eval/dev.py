@@ -22,4 +22,4 @@ async def main(version: Version) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main("v2" if "v2" in sys.argv else "v1"))
+    asyncio.run(main("v3" if "v3" in sys.argv else "v2" if "v2" in sys.argv else "v1"))

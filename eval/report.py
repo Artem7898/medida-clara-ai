@@ -145,7 +145,10 @@ def verify_rows(rows: list[Row], expected: list[tuple[Case, Version]]) -> None:
             raise ValueError(f"Puntaje inconsistente en {r.case.id}.")
         if r.actual.facts is not None:
             raw = r.actual.attempts[-1].model_output
-            if not raw or extract(r.case.text, raw) != r.actual.facts:
+            if (
+                not raw
+                or extract(r.case.text, raw, contextual=r.version == "v3") != r.actual.facts
+            ):
                 raise ValueError(f"Extracción inconsistente en {r.case.id}.")
             if decide(r.actual.facts) != r.actual.decision:
                 raise ValueError(f"Decisión inconsistente en {r.case.id}.")

@@ -1,10 +1,9 @@
 """A list of single-key objects preserves duplicate phrases and their source order."""
 
-from typing import Literal
-
 from pydantic import Field
 
-from app.domain import Facts, Measurement, Role, StrictModel
+from app.context import Label, completeness, contextual_roles
+from app.domain import Facts, Measurement, StrictModel
 from app.source import (
     SourceError,
     can_skip,
@@ -15,7 +14,6 @@ from app.source import (
     verify_source,
 )
 
-type Label = Role | Literal["skip"]
 type Schema = dict[str, object]
 
 
@@ -61,16 +59,20 @@ def schema_for(text: str) -> Schema:
     )
 
 
-def extract(text: str, content: str) -> Facts:
+def extract(text: str, content: str, *, contextual: bool = False) -> Facts:
     selected = Selection.model_validate_json(content)
     candidates = spans(text)
     if len(selected.measurements) != len(candidates):
         raise SourceError("Incluye cada mención en orden, también las repetidas.")
-    items: list[Measurement] = []
+    labels: list[Label] = []
     for span, entry in zip(candidates, selected.measurements, strict=True):
         if list(entry) != [span.quote]:
             raise SourceError("Usa la cita literal de cada medida en orden.")
-        role = entry[span.quote]
+        labels.append(entry[span.quote])
+    if contextual:
+        labels = contextual_roles(text, candidates, labels)
+    items: list[Measurement] = []
+    for span, role in zip(candidates, labels, strict=True):
         evidence = span.quote
         if context := explicit_context(text, span):
             role, evidence = context
@@ -83,6 +85,8 @@ def extract(text: str, content: str) -> Facts:
     if list(assertion or {}) != ([proof] if proof else []):
         raise SourceError("Cita solo la frase que describe el conjunto de tramos.")
     complete = assertion[proof] if proof and assertion else None
+    if contextual:
+        complete = completeness(text, complete)
     facts = Facts(
         measurements=items,
         complete_partition=complete,
