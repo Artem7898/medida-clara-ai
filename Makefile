@@ -23,17 +23,18 @@ check:
 check-local:
 	poetry run sh -ec '$(CHECKS)'
 
-eval: EXPERIMENT = eval.holdout --validation
+eval: EXPERIMENT = eval.holdout --panel
+eval-v5: EXPERIMENT = eval.holdout --validation
 eval-lists: EXPERIMENT = eval.holdout --final
 eval-models: EXPERIMENT = eval.holdout
 eval-original: EXPERIMENT = eval.run
 eval-original: MODEL_ENV = -e MODEL=qwen2.5:0.5b
 eval-original: prepare-original
-.PHONY: eval-original eval-models eval-lists prepare-original
+.PHONY: eval-v5 eval-original eval-models eval-lists prepare-original
 prepare-original:
 	docker compose exec -T -e MODEL=qwen2.5:0.5b app timeout 1200 python -m app.prepare
 
-eval eval-original eval-models eval-lists:
+eval eval-v5 eval-original eval-models eval-lists:
 	@revision=$$(git rev-parse HEAD 2>/dev/null || echo unknown); \
 	dirty=unknown; \
 	if state=$$(git status --porcelain 2>/dev/null); then \
@@ -43,4 +44,4 @@ eval eval-original eval-models eval-lists:
 
 .PHONY: audit
 audit:
-	docker compose run --rm -T --no-deps app sh -ec 'python -m eval.report && python -m eval.holdout --audit && python -m eval.holdout --audit --final && python -m eval.holdout --audit --validation'
+	docker compose run --rm -T --no-deps app sh -ec 'python -m eval.report && python -m eval.holdout --audit && python -m eval.holdout --audit --final && python -m eval.holdout --audit --validation && python -m eval.holdout --audit --panel'

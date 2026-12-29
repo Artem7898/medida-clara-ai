@@ -1,4 +1,4 @@
-"""Run or audit one of three separately frozen, paired studies."""
+"""Run or audit one of the separately frozen, paired studies."""
 
 import argparse
 import asyncio
@@ -28,8 +28,21 @@ FIXED_MODELS: dict[Arm, str] = {arm: SMALL for arm in ARMS}
 COMMANDS: dict[Study, str] = {
     "holdout": "make eval-models",
     "final": "make eval-lists",
-    "validation": "make eval",
+    "validation": "make eval-v5",
+    "panel": "make eval",
 }
+
+
+# These are the ten omitted differences in f76adb5. Never send an ID or
+# reference answer to the extractor. They are excluded from the panel score.
+OMISSIONS = {"V02", "V03", "V06", "V08", "V09", "V10", "V12", "V25", "V26", "V27"}
+
+
+def regression_plan() -> list[tuple[Case, Version]]:
+    cases = [c for c in load_cases("validation") if c.id in OMISSIONS]
+    if len(cases) != len(OMISSIONS) or any(c.decision.delta_mm is None for c in cases):
+        raise ValueError("Revisa los diez cálculos de regresión.")
+    return [(c, "v6") for c in cases]
 
 
 def hashes(*, study: Study = "holdout") -> dict[str, str]:
@@ -38,6 +51,8 @@ def hashes(*, study: Study = "holdout") -> dict[str, str]:
     if inputs != [prompt_path("v1"), prompt_path("v3")]:
         raise ValueError("B y C deben compartir la instrucción v3.")
     inputs.extend(Path("eval") / f"{name}.jsonl" for name in (study, "safety"))
+    if study == "panel":
+        inputs.append(Path("eval/validation.jsonl"))
     return {p.name: sha256(p.read_bytes()).hexdigest() for p in inputs}
 
 
@@ -90,6 +105,12 @@ def audit_holdout(folder: Path | None = None, *, study: Study = "holdout") -> Ar
     ]:
         if (folder / filename).read_text() != expected:
             raise ValueError(f"No se pudo verificar {filename}.")
+    if study == "panel":
+        known = read_rows(folder / "regression.jsonl")
+        verify_rows(known, regression_plan())
+        if totals(known).failures == len(known):
+            raise ValueError("Ningún resultado verificable en la regresión.")
+        print(f"Regresión v6 por separado · {totals(known).correct}/{len(known)}")
     print(f"Verificadas {len(cases) * 3} predicciones y {len(safety)} pruebas. Opción {chosen}.")
     return chosen
 
@@ -101,12 +122,16 @@ def publish(
     folder: Path | None = None,
     *,
     study: Study = "holdout",
+    regression: list[Row] | None = None,
 ) -> None:
     folder = folder or REPORTS / study
     folder.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=folder) as temporary:
         stage = Path(temporary)
-        for name, rows in {**groups, "safety": safety}.items():
+        outputs: dict[str, list[Row]] = {**groups, "safety": safety}
+        if regression is not None:
+            outputs["regression"] = regression
+        for name, rows in outputs.items():
             (stage / f"{name}.jsonl").write_text("".join(r.model_dump_json() + "\n" for r in rows))
         (stage / "summary.md").write_text(comparison(groups, study=study))
         (stage / "safety.md").write_text(safety_table(safety))
@@ -174,18 +199,30 @@ async def run(*, study: Study = "holdout") -> None:
         data["selected"] = chosen
         print(f"Protección con la opción {chosen}", flush=True)
         safety = await block(models[chosen], [(c, versions[chosen]) for c in load_cases("safety")])
+        regression = None
+        if study == "panel":
+            print("Diez cálculos conocidos con v6, fuera del panel.", flush=True)
+            regression = await block(SMALL, regression_plan())
+            data["order"] = f"{data['order']}, después regresión v6"
         data["finished_utc"] = datetime.now(UTC).isoformat()
-        publish(groups, safety, data, study=study)
+        publish(groups, safety, data, study=study, regression=regression)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--final", action="store_true", help="Comparar v1, v3 y v4.")
-    modes.add_argument("--validation", action="store_true", help="Comparar v1, v4 y v5.")
+    parser.set_defaults(study="holdout")
+    for name in ("final", "validation", "panel"):
+        modes.add_argument(
+            f"--{name}",
+            action="store_const",
+            dest="study",
+            const=name,
+            help=f"Comparar las opciones de eval/{name.upper()}.md.",
+        )
     parser.add_argument("--audit", action="store_true", help="Verificar sin generar respuestas.")
     args = parser.parse_args()
-    selected: Study = "validation" if args.validation else "final" if args.final else "holdout"
+    selected: Study = args.study
     if args.audit:
         audit_holdout(study=selected)
     else:

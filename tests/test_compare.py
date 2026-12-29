@@ -105,7 +105,7 @@ def test_final_report_and_model_identifiers() -> None:
         check_digests({SMALL: "incompleto"}, FIXED_MODELS)
 
 
-@pytest.mark.parametrize("study", ["final", "validation"])
+@pytest.mark.parametrize("study", ["final", "validation", "panel"])
 def test_fixed_model_reuses_prompt_and_hashes_only_its_sample(
     study: Study, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -115,8 +115,13 @@ def test_fixed_model_reuses_prompt_and_hashes_only_its_sample(
     (sample / "safety.jsonl").write_text("s")
     dataset = sample / f"{study}.jsonl"
     dataset.write_text("f")
+    if study == "panel":
+        (sample / "validation.jsonl").write_text("regression")
     saved = hashes(study=study)
-    assert set(saved) == {"v1.txt", "v3.txt", dataset.name, "safety.jsonl"}
+    expected = {"v1.txt", "v3.txt", dataset.name, "safety.jsonl"}
+    if study == "panel":
+        expected.add("validation.jsonl")
+    assert set(saved) == expected
     dataset.write_text("changed")
     assert saved[dataset.name] != hashes(study=study)[dataset.name]
 
@@ -137,3 +142,28 @@ def test_validation_plan_counts_omitted_and_incorrect_differences_separately() -
     assert "| Diferencias necesarias omitidas | 1/2 |" in report
     assert "| ID de las omisiones | D01 |" in report
     assert "| Diferencias mostradas | 2 |" in report
+
+
+def test_panel_reports_threshold_separately_from_numeric_accuracy() -> None:
+    plan = rotated(DEV[:3], "panel")
+    assert " ".join(v for _, v in plan) == "v1 v5 v6 v5 v6 v1 v6 v1 v5"
+
+    # Only synthetic copies of development examples, never the panel itself.
+    cases = [DEV[0].model_copy(update={"id": f"T{i:02}"}) for i in range(1, 31)]
+    correct = [score(case, "v1", success(case), 1) for case in cases]
+    missing = [score(case, "v1", TIMEOUT, 1) for case in cases]
+    groups: Groups = {
+        "A": correct[:23] + missing[23:],
+        "B": correct[:24] + [with_delta(cases[24], "5")] + missing[25:],
+        "C": correct,
+    }
+    report = comparison(groups, study="panel")
+    assert "PANEL.md" in report and "B · v5, 0.5B" in report and "C · v6, 0.5B" in report
+    assert "| ¿Alcanzó 24/30 aciertos completos? | No | Sí | Sí |" in report
+    assert "| Diferencias necesarias omitidas | 7/30 | 5/30 | 0/30 |" in report
+    assert "| ID de las omisiones | T24, T25," in report
+    assert "| Diferencias mostradas | 23 | 25 | 30 |" in report
+    assert "| Diferencias numéricas correctas | 23 | 24 | 30 |" in report
+    assert "24/30 aciertos completos" not in comparison(groups, study="validation")
+    with pytest.raises(ValueError, match="30 mensajes"):
+        comparison({"A": correct[:-1], "B": correct, "C": correct}, study="panel")

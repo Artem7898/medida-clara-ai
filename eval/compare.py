@@ -6,7 +6,7 @@ from typing import Literal
 from app.service import Version
 from eval.metrics import Row, Stats, changes, totals
 
-type Study = Literal["holdout", "final", "validation"]
+type Study = Literal["holdout", "final", "validation", "panel"]
 type Arm = Literal["A", "B", "C"]
 ARMS: tuple[Arm, ...] = ("A", "B", "C")
 type Groups = dict[Arm, list[Row]]
@@ -14,11 +14,13 @@ VERSIONS: dict[Study, dict[Arm, Version]] = {
     "holdout": {"A": "v1", "B": "v3", "C": "v3"},
     "final": {"A": "v1", "B": "v3", "C": "v4"},
     "validation": {"A": "v1", "B": "v4", "C": "v5"},
+    "panel": {"A": "v1", "B": "v5", "C": "v6"},
 }
 TITLES: dict[Study, str] = {
     "holdout": "reservada",
     "final": "final",
     "validation": "de validación",
+    "panel": "del panel",
 }
 
 PAIRS: tuple[tuple[Arm, Arm], ...] = (("A", "B"), ("B", "C"), ("A", "C"))
@@ -86,11 +88,17 @@ def comparison(groups: Groups, *, study: Study = "holdout") -> str:
             needed = [r for r in groups[arm] if r.case.decision.delta_mm is not None]
             omitted = [r.case.id for r in needed if r.actual.decision.delta_mm is None]
             column["Diferencias necesarias omitidas"] = f"{len(omitted)}/{len(needed)}"
-            if study == "validation":
+            if study in {"validation", "panel"}:
                 column["ID de las omisiones"] = _ids(omitted)
-            column["Diferencias mostradas"] = sum(
-                r.actual.decision.delta_mm is not None for r in groups[arm]
-            )
+            shown = sum(r.actual.decision.delta_mm is not None for r in groups[arm])
+            column["Diferencias mostradas"] = shown
+            if study == "panel":
+                if stats[arm].n != 30:
+                    raise ValueError("El panel requiere 30 mensajes por opción.")
+                column["Diferencias numéricas correctas"] = shown - wrong_deltas(groups[arm])
+                column["¿Alcanzó 24/30 aciertos completos?"] = (
+                    "Sí" if stats[arm].correct >= 24 else "No"
+                )
     protocol = study.upper() + ".md"
     arm_c_size = "3B" if study == "holdout" else "0.5B"
     versions = VERSIONS[study]

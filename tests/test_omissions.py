@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.domain import decide
 from app.extraction import extract
+from eval.holdout import OMISSIONS, regression_plan
 from eval.metrics import score
 from eval.report import read_rows
 
@@ -12,7 +13,8 @@ OLD = Path("reports/validation/C.jsonl")
 
 def test_v5_missed_calculations_from_stored_model_output() -> None:
     previous = read_rows(OLD)
-    ids = {"V02", "V03", "V06", "V08", "V09", "V10", "V12", "V25", "V26", "V27"}
+    ids = {case.id for case, _ in regression_plan()}
+    assert ids == OMISSIONS and len(ids) == 10
     found = set[str]()
     for row in previous:
         if row.case.id not in ids:
