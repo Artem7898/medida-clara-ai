@@ -1,0 +1,17 @@
+services:
+  app:
+    build:
+      secrets: [ca]
+      args:
+        - HTTPS_PROXY
+        - HTTP_PROXY
+        - NO_PROXY
+  ollama:
+    environment:
+      - HTTPS_PROXY
+      - SSL_CERT_FILE=/etc/session-ca.pem
+    volumes:
+      - ${SSL_CERT_FILE}:/etc/session-ca.pem:ro
+secrets:
+  ca:
+    file: ${SSL_CERT_FILE}

@@ -1,8 +1,6 @@
 services:
   ollama:
     image: ollama/ollama:0.11.10
-    ports:
-      - "127.0.0.1:11434:11434"
     volumes:
       - models:/root/.ollama
     environment:
@@ -12,6 +10,28 @@ services:
       interval: 3s
       timeout: 3s
       retries: 25
+
+  app:
+    build: .
+    environment:
+      MODEL: ${MODEL:-qwen2.5:0.5b}
+      OLLAMA_URL: http://ollama:11434
+    volumes:
+      - ./app:/app/app:ro
+      - ./eval:/app/eval:ro
+      - ./tests:/app/tests:ro
+      - ./SCOPE.md:/app/SCOPE.md:ro
+      - ./reports:/app/reports
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 12
 
 volumes:
   models:

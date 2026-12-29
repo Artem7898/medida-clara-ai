@@ -1,6 +1,36 @@
-.PHONY: check
+ifneq ($(and $(HTTPS_PROXY),$(SSL_CERT_FILE)),)
+export COMPOSE_FILE ?= compose.yaml:compose.proxy.yaml
+endif
+
+.PHONY: up down check check-local eval
+CHECKS = python -m pytest -q && ruff check && ruff format --check && pyright
+
+up:
+	mkdir -p reports
+	docker compose build app
+	docker compose up -d --wait --wait-timeout 90 ollama
+	docker compose run --rm -T --no-deps app timeout 1200 python -m app.prepare
+	docker compose up -d --wait --wait-timeout 60 app
+	@echo "Abre http://$$(docker compose port app 8000)"
+
+down:
+	docker compose down
+
 check:
-	poetry run pytest -q
-	poetry run ruff check
-	poetry run ruff format --check
-	poetry run pyright
+	mkdir -p reports
+	docker compose run --rm -T --build --no-deps app sh -ec '$(CHECKS)'
+
+check-local:
+	poetry run sh -ec '$(CHECKS)'
+
+eval:
+	@revision=$$(git rev-parse HEAD 2>/dev/null || echo unknown); \
+	dirty=unknown; \
+	if state=$$(git status --porcelain 2>/dev/null); then \
+		if [ -n "$$state" ]; then dirty=true; else dirty=false; fi; \
+	fi; \
+	docker compose exec -T -e CODE_REVISION="$$revision" -e CODE_DIRTY="$$dirty" app python -m eval.run
+
+.PHONY: audit
+audit:
+	docker compose run --rm -T --no-deps app python -m eval.report
