@@ -65,6 +65,30 @@ reemplaza solo [reports/hundred/](../reports/hundred/) después de verificarlo.
 guardadas sin consultar el modelo. El tiempo de servicio se mide con reloj
 monotónico e incluye los reintentos. Se excluyen la carga inicial y el navegador.
 
+### Arranque limpio y pruebas de mutación
+
+Se clonó `530a842` sin archivo `.env` y se usaron un proyecto nuevo de Compose
+y un volumen de modelos vacío. Algunas capas de Docker estaban en caché.
+`make up` descargó los pesos y el formulario devolvió HTTP 200. Se confirmaron
+`qwen2.5:0.5b` y `v7` en el servicio activo.
+
+- Con Chromium y Playwright se verificaron los tres ejemplos, el cambio de 75
+  a 80 cm, la navegación con teclado, el foco, la espera y los anchos de 320,
+  375 y 768 px. Los [dos casos adicionales](splits.es.md) dieron una pregunta
+  sin suma en P23 y cero en P28. Las capturas se obtuvieron en esta prueba.
+- `make check` superó 198 pruebas, Ruff, formato y Pyright en modo estricto.
+  `make audit` verificó seis estudios con 620 filas de calidad, 60 comprobaciones
+  repetidas de instrucciones en conflicto y 22 respuestas de regresión aparte.
+- `make mutate` ejecutó 79 pruebas sintéticas con el código original y con cada
+  uno de los [34 cambios elegidos](../reports/mutations.md) en una copia aislada.
+  Detectó los 34 sin mutaciones inválidas ni tiempos agotados. Los informes
+  de Docker y Poetry local coincidieron byte por byte. La puntuación solo
+  describe estos fallos.
+- Con Ollama detenido, el formulario devolvió HTTP 503 y conservó el texto.
+  `make eval` falló y los 45 archivos de informes mantuvieron sus huellas SHA-256.
+  Las seis capturas originales coincidieron byte por byte. `make down` detuvo
+  los servicios de prueba. El árbol de trabajo quedó limpio.
+
 ## v6 · 29 de diciembre de 2026
 
 El [panel de 30 mensajes](../eval/PANEL.md) y la meta de 24 aciertos completos

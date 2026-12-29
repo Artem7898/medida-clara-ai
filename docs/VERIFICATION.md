@@ -63,6 +63,29 @@ replaces only [reports/hundred/](../reports/hundred/) after verification.
 without contacting the model. Service timing uses a monotonic clock and
 includes retries. It excludes the initial model load and browser.
 
+### Clean run and mutation tests
+
+A clean clone of `530a842` had no `.env` file and used a new Compose project
+and an empty model volume. Some Docker layers were cached. `make up` downloaded
+the weights and served the form with HTTP 200. The running service reported
+`qwen2.5:0.5b` and `v7`.
+
+- Chromium and Playwright verified all three examples, editing 75 to 80 cm,
+  keyboard navigation, focus, the wait state and widths of 320, 375 and 768 px.
+  The two [additional cases](splits.en.md) showed a clarification without a
+  sum for P23 and zero for P28. Their screenshots came from this run.
+- `make check` passed 198 tests, Ruff, formatting and strict Pyright.
+  `make audit` verified six studies with 620 quality rows, 60 repeated checks
+  of conflicting instructions and 22 separate regression responses.
+- `make mutate` ran 79 synthetic tests on the unchanged code and on each of
+  [34 selected faults](../reports/mutations.md) in an isolated copy. All 34
+  were detected, with no timeouts or invalid mutations. The Docker and local
+  Poetry reports matched byte for byte. This score covers only those faults.
+- With Ollama stopped, the form returned HTTP 503 and kept the input text.
+  `make eval` failed and all 45 report files retained their SHA-256 hashes.
+  The six original screenshots matched byte for byte. `make down` stopped the
+  test services. The working tree stayed clean.
+
 ## v6 · December 29, 2026
 
 The [30-message panel](../eval/PANEL.md) and target of 24 full matches were
