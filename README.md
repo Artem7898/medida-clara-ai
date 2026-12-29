@@ -43,6 +43,8 @@ o configuración, repite `make up` antes de probar la interfaz. Para desarrollo 
 Docker, con Python 3.13, Poetry 2.5 y Node 22, puedes ejecutar `poetry install`
 y `make check-local`. La ruta de demostración usa Compose.
 
+[Verificación del arranque, el navegador y los informes](docs/VERIFICACION.md)
+
 ## Qué comprueba
 
 1. [La página](app/web.py) acepta un mensaje, hasta 1 000 caracteres y 24 medidas.
