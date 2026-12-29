@@ -5,6 +5,7 @@ from typing import Literal
 
 from app.domain import Role
 from app.partition import ELEMENT, PARTIAL, PARTS, Partition
+from app.phrases import EDGE, is_quantity, main_phrase
 from app.source import Span, partition_quote
 
 type Label = Role | Literal["skip"]
@@ -123,7 +124,12 @@ def list_role(
 
 
 def contextual_roles(
-    text: str, candidates: list[Span], labels: list[Label], partition: Partition | None = None
+    text: str,
+    candidates: list[Span],
+    labels: list[Label],
+    partition: Partition | None = None,
+    *,
+    phrases: bool = False,
 ) -> list[Label]:
     """Resolve local evidence without using sums, expected counts or example IDs."""
     resolved: list[Label] = []
@@ -137,10 +143,16 @@ def contextual_roles(
         right = BOUNDARY.split(text[end:next_start].lower())[0]
         if BOUNDARY.search(between):
             previous = None
+        if phrases:
+            left = main_phrase(left)
         if partition is None:
             hint = _cue(left, right, span, previous)
-        elif span.start == partition.count_start:
+        elif span.start == partition.count_start or (
+            phrases and span.unit is None and is_quantity(text, span.start, span.value)
+        ):
             hint = "skip"
+        elif phrases and EDGE.match(right) and re.search(r"\b(?:a|desde|hasta)\s*$", left):
+            hint = "reference"
         else:
             hint = list_role(left, right, span, previous, partition.evidence is not None)
         chosen = label if hint is None else hint

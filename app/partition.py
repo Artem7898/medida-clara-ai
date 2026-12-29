@@ -52,7 +52,26 @@ class Partition:
     count_start: int | None
 
 
-def stated_partition(text: str) -> Partition:
+# Additional statements of coverage and missing information. A total alone
+# cannot certify a partition, nor can a matching sum.
+COVERAGE = re.compile(
+    rf"\b(?:para (?:cubrir|completar|abarcar) todo el ancho\b[^.!?;]{{0,32}}\b{ELEMENT}|"
+    rf"{ELEMENT}\s+que (?:forman|completan|cubren|abarcan|componen) (?:todo )?el ancho|"
+    r"(?:la totalidad|el total) (?:se )?(?:divide|reparte|compone) en|"
+    r"(?:de lado a lado|de punta a punta) (?:son|van) todos los tramos)\b",
+    re.I,
+)
+MISSING = re.compile(
+    r"\b(?:me falta (?:el|la|un|una)|faltan? (?:datos|medidas)|"
+    r"(?:faltan?|quedan?) (?:por )?(?:anotar|confirmar|medir)|"
+    r"(?:extravié|perdí|olvidé|no tengo|no sé|desconozco|no recuerdo) "
+    r"(?:el dato|la medida|cuánto mide|el largo|la longitud|el tamaño)|"
+    r"solo (?:pude|pudimos) medir|sin completar)\b",
+    re.I,
+)
+
+
+def stated_partition(text: str, *, phrases: bool = False) -> Partition:
     quantity = LIST_COUNT.search(text)
     count = None
     if quantity:
@@ -64,7 +83,11 @@ def stated_partition(text: str) -> Partition:
         else:
             count = WORDS.index(token) + 1
     partial = INCOMPLETE.search(text)
+    if phrases and re.search(rf"\b{ELEMENT}\b", text, re.I):
+        partial = partial or MISSING.search(text)
     proof = partial or quantity or COMPLETE.search(text)
+    if phrases and not proof:
+        proof = COVERAGE.search(text)
     return Partition(
         evidence=proof[0] if proof else None,
         complete=not partial if proof else None,

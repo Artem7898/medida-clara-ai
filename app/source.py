@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.domain import Facts, Role, Unit
 from app.partition import ALL, COUNT, PARTIAL, WORDS, stated_partition
+from app.phrases import is_quantity
 
 VALUE = re.compile(
     r"(?<![\w+−-])(?<!\d[.,])(?P<value>[0-9]+(?:[.,][0-9]+)?)"
@@ -79,10 +80,12 @@ def partition_quote(text: str) -> str | None:
     return match[0] if match else None
 
 
-def verify_source(text: str, facts: Facts, *, expanded: bool = False) -> None:
+def verify_source(
+    text: str, facts: Facts, *, expanded: bool = False, phrases: bool = False
+) -> None:
     available = spans(text)
     if expanded:
-        partition = stated_partition(text)
+        partition = stated_partition(text, phrases=phrases)
         if (facts.partition_evidence, facts.complete_partition, facts.declared_section_count) != (
             partition.evidence,
             partition.complete,
@@ -104,6 +107,10 @@ def verify_source(text: str, facts: Facts, *, expanded: bool = False) -> None:
                 break
         else:
             raise SourceError("Copia cada número con su unidad literal una sola vez por mención.")
+    if phrases:
+        available = [
+            s for s in available if s.unit is not None or not is_quantity(text, s.start, s.value)
+        ]
     if any(not can_skip(text, s) for s in available):
         raise SourceError("Incluye cada medida aunque le falte la unidad.")
     if expanded:

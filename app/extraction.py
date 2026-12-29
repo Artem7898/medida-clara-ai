@@ -17,7 +17,7 @@ from app.source import (
     verify_source,
 )
 
-type Version = Literal["v1", "v2", "v3", "v4"]
+type Version = Literal["v1", "v2", "v3", "v4", "v5"]
 type Schema = dict[str, object]
 
 
@@ -73,9 +73,11 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
         if list(entry) != [span.quote]:
             raise SourceError("Usa la cita literal de cada medida en orden.")
         labels.append(entry[span.quote])
-    partition = stated_partition(text) if version == "v4" else None
-    if version in {"v3", "v4"}:
-        labels = contextual_roles(text, candidates, labels, partition)
+    expanded = version in {"v4", "v5"}
+    phrases = version == "v5"
+    partition = stated_partition(text, phrases=phrases) if expanded else None
+    if version == "v3" or expanded:
+        labels = contextual_roles(text, candidates, labels, partition, phrases=phrases)
     items: list[Measurement] = []
     for span, role in zip(candidates, labels, strict=True):
         evidence = span.quote
@@ -98,5 +100,5 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
         declared_section_count=partition.count if partition else declared(text),
         partition_evidence=partition.evidence if partition else proof,
     )
-    verify_source(text, facts, expanded=version == "v4")
+    verify_source(text, facts, expanded=expanded, phrases=phrases)
     return facts

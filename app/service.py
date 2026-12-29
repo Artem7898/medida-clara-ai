@@ -20,8 +20,8 @@ MAX_CALLS = 3
 
 
 def prompt_path(version: Version) -> Path:
-    # v4 changes only how the response is interpreted.
-    return PROMPTS / ("v3.txt" if version == "v4" else f"{version}.txt")
+    # v4 and v5 change only how the response is interpreted.
+    return PROMPTS / ("v3.txt" if version in {"v4", "v5"} else f"{version}.txt")
 
 
 class Provider(Protocol):
