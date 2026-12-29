@@ -28,6 +28,7 @@ class Attempt(StrictModel):
     input_tokens: int | None = None
     output_tokens: int | None = None
     repair: bool = False
+    model_output: str | None = None
 
 
 class Analysis(StrictModel):
@@ -78,6 +79,7 @@ async def analyze(text: str, prompt_version: Version, provider: Provider) -> Ana
             outcome="ok",
             input_tokens=reply.prompt_eval_count,
             output_tokens=reply.eval_count,
+            model_output=reply.message.content,
             repair=bool(repair),
         )
         try:

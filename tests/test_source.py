@@ -48,3 +48,30 @@ def test_numeric_count_is_not_a_length() -> None:
     )
     assert facts.declared_section_count == 2
     assert [m.mm for m in facts.measurements] == [300, 1000]
+
+
+def test_column_position_and_overhang_need_confirmation() -> None:
+    from app.domain import decide
+
+    case = load_cases("dev")[2]
+    facts = extract(
+        case.text,
+        '{"measurements":[{"6,40 m":"total"},{"5,60 m":"section"},'
+        '{"75 cm":"section"}],"complete_partition":null}',
+    )
+    assert [m.role for m in facts.measurements] == ["total", "reference", "unknown"]
+    decision = decide(facts)
+    assert decision.delta_mm is None and decision.reason == "ambiguous_relation"
+    assert decision.question and "incluye el alero de 75 cm" in decision.question
+
+
+def test_cannot_drop_unitless_length_or_infer_partition_from_width() -> None:
+    from app.source import partition_quote
+
+    assert partition_quote("Todo el ancho mide 5 m. Medí 2 m y 3 m.") is None
+    with pytest.raises(SourceError):
+        extract(
+            "Total 4 m. Todos los tramos son 1,5 y 2 m y 2 m",
+            '{"measurements":[{"4 m":"total"},{"1,5":"skip"},{"2 m":"section"},'
+            '{"2 m":"section"}],"complete_partition":{"Todos los tramos":true}}',
+        )

@@ -84,6 +84,13 @@ def decide(facts: Facts) -> Decision:
         return clarify("missing_total", "¿Cuál es el ancho total del techo?")
     roles = {m.role for m in items}
     if "unknown" in roles or ("reference" in roles and not facts.complete_partition):
+        for item in items:
+            if item.role == "unknown" and "alero" in item.evidence.lower():
+                return clarify(
+                    "ambiguous_relation",
+                    f"¿El ancho total incluye el alero de {item.raw_value} {item.unit}"
+                    " y qué tramos forman ese ancho?",
+                )
         return clarify(
             "ambiguous_relation", "¿Qué tramos forman el ancho total y cuánto mide cada uno?"
         )

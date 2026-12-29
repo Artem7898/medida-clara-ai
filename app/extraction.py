@@ -5,7 +5,15 @@ from typing import Literal
 from pydantic import Field
 
 from app.domain import Facts, Measurement, Role, StrictModel
-from app.source import SourceError, declared, partition_quote, spans, verify_source
+from app.source import (
+    SourceError,
+    can_skip,
+    declared,
+    explicit_context,
+    partition_quote,
+    spans,
+    verify_source,
+)
 
 type Label = Role | Literal["skip"]
 type Schema = dict[str, object]
@@ -30,7 +38,7 @@ def schema_for(text: str) -> Schema:
     entries: list[Schema] = []
     for span in spans(text):
         roles = ["total", "section", "reference", "other", "unknown"]
-        if span.unit is None:
+        if can_skip(text, span):
             roles.append("skip")
         entries.append(_object({span.quote: {"enum": roles}}))
     size = len(entries)
@@ -63,9 +71,12 @@ def extract(text: str, content: str) -> Facts:
         if list(entry) != [span.quote]:
             raise SourceError("Usa la cita literal de cada medida en orden.")
         role = entry[span.quote]
+        evidence = span.quote
+        if context := explicit_context(text, span):
+            role, evidence = context
         if role != "skip":
             items.append(
-                Measurement(role=role, raw_value=span.value, unit=span.unit, evidence=span.quote)
+                Measurement(role=role, raw_value=span.value, unit=span.unit, evidence=evidence)
             )
     proof = partition_quote(text)
     assertion = selected.complete_partition

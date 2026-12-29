@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from app.domain import Facts, Unit
+from app.domain import Facts, Role, Unit
 
 VALUE = re.compile(
     r"(?<![\w+−-])(?<!\d[.,])(?P<value>[0-9]+(?:[.,][0-9]+)?)"
@@ -16,8 +16,9 @@ WORDS: tuple[str, ...] = tuple(
 PARTS = r"(?:tramos?|secciones|partes?|segmentos?|paños?|piezas?)\b"
 COUNT = re.compile(rf"\b({'|'.join(WORDS)}|[1-9]\d?)\s+(?:únic[oa]s?\s+)?{PARTS}", re.I)
 ALL = re.compile(
-    rf"\b(?:tod[oa]s?\s+(?:l[oa]s?\s+)?{PARTS}|todo el ancho|"
-    r"(?:ancho|total) (?:se divide|se reparte|se compone|se distribuye) en|"
+    rf"\b(?:tod[oa]s?\s+(?:l[oa]s?\s+)?{PARTS}|"
+    r"(?:todo el )?(?:ancho|total) (?:se divide|se reparte|se compone|se distribuye) en|"
+    r"se (?:divide|reparte|distribuye) todo el ancho|"
     r"(?:tramos|partes|secciones) (?:complet[ao]s|en total))\b",
     re.I,
 )
@@ -26,6 +27,12 @@ PARTIAL = re.compile(
     r"solo medí|parcial(?:es)?)\b",
     re.I,
 )
+
+
+LOCATION = re.compile(
+    r"\b(?:columnas?|postes?|apoyos?|pilares?)\s+(?:(?:está[n]?|queda[n]?|va[n]?)\s+)?a\s*$", re.I
+)
+OVERHANG = re.compile(r"\balero\s+(?:de\s+|mide\s+)?$", re.I)
 
 
 class SourceError(ValueError):
@@ -38,6 +45,31 @@ class Span:
     quote: str
     value: str
     unit: Unit | None
+
+
+def explicit_context(text: str, span: Span) -> tuple[Role, str] | None:
+    """A position explicitly measured from an edge cannot be a section."""
+    before = text[: span.start]
+    end = span.start + len(span.quote)
+    position = LOCATION.search(before)
+    edge = re.match(
+        r"\s+(?:del?|desde el|desde la)\s+(?:la\s+)?(?:borde|pared|muro|extremo)\b",
+        text[end:],
+        re.I,
+    )
+    if position and edge:
+        return "reference", text[position.start() : end + edge.end()]
+    overhang = OVERHANG.search(before)
+    if overhang and not partition_quote(text):
+        return "unknown", text[overhang.start() : end]
+    return None
+
+
+def can_skip(text: str, span: Span) -> bool:
+    if span.unit is not None or not span.value.isdigit():
+        return False
+    before = text[: span.start].rstrip()
+    return not re.search(r"(?:ancho|total|mide[n]?|tramo|de|y|más|[:+,])$", before, re.I)
 
 
 def spans(text: str) -> list[Span]:
@@ -81,8 +113,8 @@ def verify_source(text: str, facts: Facts) -> None:
                 break
         else:
             raise SourceError("Copia cada número con su unidad literal una sola vez por mención.")
-    if any(s.unit for s in available):
-        raise SourceError("Incluye todas las medidas con unidad.")
+    if any(not can_skip(text, s) for s in available):
+        raise SourceError("Incluye cada medida aunque le falte la unidad.")
     proof = facts.partition_evidence
     if proof is not None and proof not in text:
         raise SourceError("Copia la frase exacta sobre los tramos.")
