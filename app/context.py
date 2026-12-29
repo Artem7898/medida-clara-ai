@@ -4,7 +4,8 @@ import re
 from typing import Literal
 
 from app.domain import Role
-from app.source import PARTIAL, PARTS, Span, partition_quote
+from app.partition import ELEMENT, PARTIAL, PARTS, Partition
+from app.source import Span, partition_quote
 
 type Label = Role | Literal["skip"]
 
@@ -74,7 +75,56 @@ CONTEXT: tuple[tuple[re.Pattern[str], Role], ...] = (
 )
 
 
-def contextual_roles(text: str, candidates: list[Span], labels: list[Label]) -> list[Label]:
+# Within a declared list, a qualifier belongs to the part it describes.
+# A phrase such as "tres partes en total" counts parts, not widths.
+QUALIFIED = re.compile(rf"\b({ELEMENT})\s+(?:en total|del frente|larg[oa]s?|de ancho)\b")
+MEMBER = re.compile(
+    rf"\b(?:{ELEMENT}|primer[ao]?|segund[oa]|tercer[oa]?|últim[oa]|"
+    r"otr[oa]|lateral(?:es)?|central|izquierd[oa]|derech[oa]|fij[oa]|móvil|corrediz[oa])\b"
+)
+POSITION = re.compile(r"\b(?:pilar|eje|centro|posición|ubicación|distancia al borde)\b")
+UNLABELED = re.compile(
+    r"\b(?:sin (?:aclarar|saber|referencia|descripción)|no (?:sé|sabemos) (?:qué|a qué)|"
+    r"no (?:indica|dice|aclara) (?:qué|a qué)|no estoy segur[oa])\b"
+)
+DISTRIBUTION = re.compile(r"\b(?:reparte|divide|distribuye|desglosa|compone|dividido)\b")
+
+
+def list_role(
+    left: str, right: str, span: Span, previous: Role | None, in_list: bool
+) -> Label | None:
+    if UNLABELED.search(left) or UNLABELED.search(right):
+        return "unknown"
+    if re.match(rf"\s+de (?:un )?{ELEMENT}\b", right):
+        return "section"
+    # Strip the previous value's suffix before looking for cues for this one.
+    if previous:
+        left = re.sub(r"^\s*de (?:ancho(?: total)?|alto|altura|fondo|largo)\b", "", left)
+    left = QUALIFIED.sub(r"\1", left)
+    if re.match(r"\s*(?:de )?(?:ancho|alto|altura|fondo|largo|profundidad)\b", right):
+        return _cue(left, right, span, previous)
+    if position := POSITION.search(left):
+        if not (AXIS.search(left) or WIDTH.search(left, position.end())):
+            return "reference"
+
+    base = _cue(left, right, span, previous)
+    if not in_list or base in {"other", "unknown", "reference", "skip"}:
+        return base
+
+    # Infer membership only from explicit language, never from a matching sum.
+    members = list(MEMBER.finditer(left))
+    if members and not WIDTH.search(left, members[-1].end()):
+        return "section"
+    if DISTRIBUTION.search(left) and not re.search(r"\bpara un ancho\b", left):
+        return "section"
+    if base is None and previous == "section" and re.search(r"[,;+]|\by\b", left):
+        return "section"
+    return base
+
+
+def contextual_roles(
+    text: str, candidates: list[Span], labels: list[Label], partition: Partition | None = None
+) -> list[Label]:
     """Resolve local evidence without using sums, expected counts or example IDs."""
     resolved: list[Label] = []
     previous: Role | None = None
@@ -87,7 +137,12 @@ def contextual_roles(text: str, candidates: list[Span], labels: list[Label]) -> 
         right = BOUNDARY.split(text[end:next_start].lower())[0]
         if BOUNDARY.search(between):
             previous = None
-        hint = _cue(left, right, span, previous)
+        if partition is None:
+            hint = _cue(left, right, span, previous)
+        elif span.start == partition.count_start:
+            hint = "skip"
+        else:
+            hint = list_role(left, right, span, previous, partition.evidence is not None)
         chosen = label if hint is None else hint
         resolved.append(chosen)
         previous = None if chosen == "skip" else chosen

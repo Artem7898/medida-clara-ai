@@ -19,7 +19,7 @@ def classified(text: str, predictions: list[str], complete: bool = True) -> Fact
             "complete_partition": {quote: complete} if quote else None,
         }
     )
-    return extract(text, raw, contextual=True)
+    return extract(text, raw, version="v3")
 
 
 @pytest.mark.parametrize(

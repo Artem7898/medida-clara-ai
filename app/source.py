@@ -4,31 +4,13 @@ import re
 from dataclasses import dataclass
 
 from app.domain import Facts, Role, Unit
+from app.partition import ALL, COUNT, PARTIAL, WORDS, stated_partition
 
 VALUE = re.compile(
     r"(?<![\w+−-])(?<!\d[.,])(?P<value>[0-9]+(?:[.,][0-9]+)?)"
     r"(?:\s*(?P<unit>mm|cm|m)\b)?(?![\w]|[.,]\d)",
     re.I,
 )
-WORDS: tuple[str, ...] = tuple(
-    "uno dos tres cuatro cinco seis siete ocho nueve diez once doce".split()
-)
-PARTS = r"(?:tramos?|secciones|partes?|segmentos?|paños?|piezas?)\b"
-COUNT = re.compile(rf"\b({'|'.join(WORDS)}|[1-9]\d?)\s+(?:únic[oa]s?\s+)?{PARTS}", re.I)
-ALL = re.compile(
-    rf"\b(?:tod[oa]s?\s+(?:l[oa]s?\s+)?{PARTS}|"
-    r"(?:todo el )?(?:ancho|total) (?:se divide|se reparte|se compone|se distribuye) en|"
-    r"se (?:divide|reparte|distribuye) todo el ancho|"
-    r"(?:tramos|partes|secciones) (?:complet[ao]s|en total))\b",
-    re.I,
-)
-PARTIAL = re.compile(
-    r"\b(?:falta(?:n)? (?:medir|tramos?|secciones|el resto|otro)|resto por medir|"
-    r"solo medí|parcial(?:es)?)\b",
-    re.I,
-)
-
-
 LOCATION = re.compile(
     r"\b(?:columnas?|postes?|apoyos?|pilares?)\s+(?:(?:está[n]?|queda[n]?|va[n]?)\s+)?a\s*$", re.I
 )
@@ -97,8 +79,17 @@ def partition_quote(text: str) -> str | None:
     return match[0] if match else None
 
 
-def verify_source(text: str, facts: Facts) -> None:
+def verify_source(text: str, facts: Facts, *, expanded: bool = False) -> None:
     available = spans(text)
+    if expanded:
+        partition = stated_partition(text)
+        if (facts.partition_evidence, facts.complete_partition, facts.declared_section_count) != (
+            partition.evidence,
+            partition.complete,
+            partition.count,
+        ):
+            raise SourceError("La lista no corresponde al texto.")
+        available = [s for s in available if s.start != partition.count_start]
     # Bind more specific quotes first so a short identical quote can use the other span.
     for item in sorted(facts.measurements, key=lambda m: -len(m.evidence)):
         matches = list(re.finditer(re.escape(item.evidence), text))
@@ -115,6 +106,8 @@ def verify_source(text: str, facts: Facts) -> None:
             raise SourceError("Copia cada número con su unidad literal una sola vez por mención.")
     if any(not can_skip(text, s) for s in available):
         raise SourceError("Incluye cada medida aunque le falte la unidad.")
+    if expanded:
+        return  # The extended proof and count were checked together above.
     proof = facts.partition_evidence
     if proof is not None and proof not in text:
         raise SourceError("Copia la frase exacta sobre los tramos.")

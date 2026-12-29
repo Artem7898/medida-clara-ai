@@ -22,4 +22,7 @@ async def main(version: Version) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main("v3" if "v3" in sys.argv else "v2" if "v2" in sys.argv else "v1"))
+    choice = sys.argv[1] if len(sys.argv) > 1 else "v1"
+    if choice not in ("v1", "v2", "v3", "v4"):
+        raise SystemExit("Elige v1, v2, v3 o v4.")
+    asyncio.run(main(choice))

@@ -1,22 +1,27 @@
 import asyncio
 from pathlib import Path
 from time import monotonic
-from typing import Literal, Protocol
+from typing import Protocol
 
 from pydantic import ValidationError
 
 from app.domain import Decision, Facts, StrictModel, decide
+from app.extraction import Version as Version
 from app.extraction import extract
 from app.provider import ChatResponse, ProviderError
 from app.source import SourceError, spans
 
-type Version = Literal["v1", "v2", "v3"]
 DEFAULT_VERSION: Version = "v1"
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_CHARS = 1000
 BUDGET = 75.0
 PAUSE = 0.3
 MAX_CALLS = 3
+
+
+def prompt_path(version: Version) -> Path:
+    # v4 changes only how the response is interpreted.
+    return PROMPTS / ("v3.txt" if version == "v4" else f"{version}.txt")
 
 
 class Provider(Protocol):
@@ -49,7 +54,7 @@ async def analyze(text: str, prompt_version: Version, provider: Provider) -> Ana
     if error := invalid_input(text):
         raise ValueError(error)
     deadline = monotonic() + BUDGET
-    prompt = (PROMPTS / f"{prompt_version}.txt").read_text(encoding="utf8")
+    prompt = prompt_path(prompt_version).read_text(encoding="utf8")
     attempts: list[Attempt] = []
     retried = False
     repair = ""
@@ -83,7 +88,11 @@ async def analyze(text: str, prompt_version: Version, provider: Provider) -> Ana
             repair=bool(repair),
         )
         try:
-            facts = extract(text, reply.message.content, contextual=prompt_version == "v3")
+            facts = extract(
+                text,
+                reply.message.content,
+                version=prompt_version,
+            )
         except (ValidationError, SourceError) as exc:
             outcome = "source" if isinstance(exc, SourceError) else "schema"
             attempts.append(attempt.model_copy(update={"outcome": outcome}))

@@ -1,9 +1,12 @@
 """A list of single-key objects preserves duplicate phrases and their source order."""
 
+from typing import Literal
+
 from pydantic import Field
 
 from app.context import Label, completeness, contextual_roles
 from app.domain import Facts, Measurement, StrictModel
+from app.partition import stated_partition
 from app.source import (
     SourceError,
     can_skip,
@@ -14,6 +17,7 @@ from app.source import (
     verify_source,
 )
 
+type Version = Literal["v1", "v2", "v3", "v4"]
 type Schema = dict[str, object]
 
 
@@ -59,7 +63,7 @@ def schema_for(text: str) -> Schema:
     )
 
 
-def extract(text: str, content: str, *, contextual: bool = False) -> Facts:
+def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
     selected = Selection.model_validate_json(content)
     candidates = spans(text)
     if len(selected.measurements) != len(candidates):
@@ -69,8 +73,9 @@ def extract(text: str, content: str, *, contextual: bool = False) -> Facts:
         if list(entry) != [span.quote]:
             raise SourceError("Usa la cita literal de cada medida en orden.")
         labels.append(entry[span.quote])
-    if contextual:
-        labels = contextual_roles(text, candidates, labels)
+    partition = stated_partition(text) if version == "v4" else None
+    if version in {"v3", "v4"}:
+        labels = contextual_roles(text, candidates, labels, partition)
     items: list[Measurement] = []
     for span, role in zip(candidates, labels, strict=True):
         evidence = span.quote
@@ -85,13 +90,13 @@ def extract(text: str, content: str, *, contextual: bool = False) -> Facts:
     if list(assertion or {}) != ([proof] if proof else []):
         raise SourceError("Cita solo la frase que describe el conjunto de tramos.")
     complete = assertion[proof] if proof and assertion else None
-    if contextual:
+    if version == "v3":
         complete = completeness(text, complete)
     facts = Facts(
         measurements=items,
-        complete_partition=complete,
-        declared_section_count=declared(text),
-        partition_evidence=proof,
+        complete_partition=partition.complete if partition else complete,
+        declared_section_count=partition.count if partition else declared(text),
+        partition_evidence=partition.evidence if partition else proof,
     )
-    verify_source(text, facts)
+    verify_source(text, facts, expanded=version == "v4")
     return facts
