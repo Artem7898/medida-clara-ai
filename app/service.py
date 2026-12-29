@@ -11,7 +11,7 @@ from app.extraction import extract
 from app.provider import ChatResponse, ProviderError
 from app.source import SourceError, spans
 
-DEFAULT_VERSION: Version = "v6"
+DEFAULT_VERSION: Version = "v7"
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_CHARS = 1000
 BUDGET = 75.0

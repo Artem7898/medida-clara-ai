@@ -1,11 +1,20 @@
-"""Exercise the paired protocol on development cases only."""
+"""Exercise the paired protocol without calling the model."""
 
 from pathlib import Path
 
 import pytest
 
 from app.service import prompt_path
-from eval.hundred import choose, fingerprints, publish, regressions, schedule, summary
+from eval.hundred import (
+    choose,
+    fingerprints,
+    frozen_cases,
+    indicators,
+    publish,
+    regressions,
+    schedule,
+    summary,
+)
 from eval.metrics import Row, score
 from tests.test_compare import DEV, TIMEOUT, success, with_delta
 
@@ -35,7 +44,11 @@ def test_selection_ranks_wrong_numbers_then_matches_and_uses_regressions_for_tie
     assert choose(unsafe, missed, valid) == "v7"
     assert choose(valid, missed, valid) == "v6"
     assert choose(valid, valid, missed) == "v6"
-    assert choose(valid, valid, valid) == "v7"
+    known = [score(c, v, success(c), 1) for c, v in regressions()]
+    assert choose(valid, valid, known[:-1]) == "v6"
+    assert choose(valid, valid, [*known[:-1], known[0]]) == "v6"
+    assert choose(valid, valid, [*known[:-1], score(known[-1].case, "v7", TIMEOUT, 1)]) == "v6"
+    assert choose(valid, valid, known) == "v7"
 
 
 def test_report_includes_paired_transitions_and_keeps_omissions() -> None:
@@ -60,3 +73,18 @@ def test_invalid_metadata_does_not_replace_the_previous_report(tmp_path: Path) -
         publish(rows, rows, rows, rows, {"sha256": {}}, tmp_path)
     assert list(tmp_path.iterdir()) == [prior]
     assert prior.read_text() == "intacto"
+
+
+def test_benchmark_includes_every_failed_message() -> None:
+    case = DEV[0]
+    hit = score(case, "v7", success(case), 1)
+    miss = score(case, "v7", TIMEOUT, 1)
+    key = "¿Alcanzó el 80 % de aciertos completos?"
+    assert indicators([hit] * 79 + [miss] * 21)[key] == "No"
+    assert indicators([hit] * 80 + [miss] * 20)[key] == "Sí"
+
+
+def test_frozen_data_checked_before_new_inference(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("eval.hundred.SAMPLE_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="Cambió"):
+        frozen_cases()

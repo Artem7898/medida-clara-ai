@@ -22,6 +22,7 @@
 | Latencia p50 (ms) | 3426.01 | 3447.54 |
 | Latencia p95 (ms) | 6987.29 | 7837.48 |
 | USD de API externa por 1 000 mensajes | 0 | 0 |
+| ¿Alcanzó el 80 % de aciertos completos? | No | No |
 | Diferencias necesarias omitidas | 36/55 | 36/55 |
 | ID de las omisiones | N002, N006, N007, N009, N011, N016, N017, N021, N022, N024, N026, N027, N031, N035, N037, N039, N040, N041, N042, N043, N045, N049, N059, N061, N069, N077, N078, N079, N082, N083, N087, N091, N092, N095, N097, N099 | N002, N006, N007, N009, N011, N016, N017, N021, N022, N024, N026, N027, N031, N035, N037, N039, N040, N041, N042, N043, N045, N049, N059, N061, N069, N077, N078, N079, N082, N083, N087, N091, N092, N095, N097, N099 |
 | Diferencias correctas / mostradas | 19/20 | 19/20 |

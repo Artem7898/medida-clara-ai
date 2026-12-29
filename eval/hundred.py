@@ -24,6 +24,8 @@ from eval.run import machine, measure, model_id
 FOLDER = REPORTS / "hundred"
 VERSIONS: tuple[Version, Version] = ("v6", "v7")
 SAMPLE_SIZE = 100
+SAMPLE_SHA256 = "8243d915ba94dddf66db663d502315644aa67754705315657c2788d9dae9626c"
+LIMITS = {"connect": CONNECT, "read": READ, "total": BUDGET, "pause": PAUSE}
 
 
 def fingerprints() -> dict[str, str]:
@@ -35,6 +37,15 @@ def fingerprints() -> dict[str, str]:
         *(Path("eval") / f"{n}.jsonl" for n in ("hundred", "panel", "validation", "safety")),
     ]
     return {p.name: sha256(p.read_bytes()).hexdigest() for p in paths}
+
+
+def frozen_cases() -> list[Case]:
+    if fingerprints()["hundred.jsonl"] != SAMPLE_SHA256:
+        raise ValueError("Cambió la muestra de cien mensajes.")
+    cases = load_cases("hundred")
+    if len(cases) != SAMPLE_SIZE:
+        raise ValueError("Muestra incompleta.")
+    return cases
 
 
 def schedule(cases: list[Case]) -> list[tuple[Case, Version]]:
@@ -53,13 +64,19 @@ def choose(before: list[Row], after: list[Row], known: list[Row]) -> Version:
         stats = totals(rows)
         return -wrong_deltas(rows), stats.correct, stats.decision
 
-    if quality(after) == quality(before):
-        return "v7" if known and all(r.correct for r in known) else "v6"
-    return "v7" if quality(after) > quality(before) else "v6"
+    old, new = quality(before), quality(after)
+    if old == new:
+        complete = [(r.case, r.version) for r in known] == regressions()
+        return "v7" if complete and all(r.correct for r in known) else "v6"
+    return "v7" if new > old else "v6"
 
 
 def indicators(rows: list[Row]) -> dict[str, str | int]:
-    data = indicator_column(rows, totals(rows))
+    stats = totals(rows)
+    data = indicator_column(rows, stats)
+    data["¿Alcanzó el 80 % de aciertos completos?"] = (
+        "Sí" if 5 * stats.correct >= 4 * stats.n else "No"
+    )
     required = [r for r in rows if r.case.decision.delta_mm is not None]
     omissions = [r.case.id for r in required if r.actual.decision.delta_mm is None]
     shown = sum(r.actual.decision.delta_mm is not None for r in rows)
@@ -161,10 +178,11 @@ def summary(before: list[Row], after: list[Row], known: list[Row]) -> str:
 
 def audit(folder: Path = FOLDER) -> Version:
     data = json.loads((folder / "run.json").read_text())
-    cases = load_cases("hundred")
+    cases = frozen_cases()
     if (
-        len(cases) != SAMPLE_SIZE
-        or data["sha256"] != fingerprints()
+        data["sha256"] != fingerprints()
+        or data["limits_seconds"] != LIMITS
+        or data["max_calls"] != MAX_CALLS
         or data["model"] != SMALL
         or not re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", data["digest"])
         or data["options"] != OPTIONS
@@ -222,7 +240,7 @@ def publish(
 
 
 async def run() -> None:
-    cases = load_cases("hundred")
+    cases = frozen_cases()
     async with local_client() as client:
         version = await client.get("/api/version")
         version.raise_for_status()
@@ -241,7 +259,7 @@ async def run() -> None:
             "sha256": fingerprints(),
             "options": OPTIONS,
             "max_calls": MAX_CALLS,
-            "limits_seconds": {"connect": CONNECT, "read": READ, "total": BUDGET, "pause": PAUSE},
+            "limits_seconds": LIMITS,
             "warmup": "POST /api/generate sin prompt, fuera del reloj",
             "order": "ID impar v6/v7, par v7/v6, regresiones v7 y protección de la opción elegida",
         }

@@ -10,8 +10,9 @@ from app.extraction import extract
 from app.provider import DEFAULT_MODEL
 from app.service import DEFAULT_VERSION
 from app.source import SourceError
-from eval.compare import ARMS, VERSIONS, Groups, Study
-from eval.holdout import FIXED_MODELS, audit_holdout, publish
+from eval.compare import ARMS, Groups, Study
+from eval.holdout import SMALL, audit_holdout, publish
+from eval.hundred import audit as audit_hundred
 from eval.report import REPORTS, audit, read_rows
 
 
@@ -35,7 +36,7 @@ def test_original_experiment_still_reconstructs() -> None:
     audit()
 
 
-@pytest.mark.parametrize("study", ["holdout", "final", "validation"])
+@pytest.mark.parametrize("study", ["holdout", "final", "validation", "panel"])
 def test_model_comparison_still_reconstructs(study: Study) -> None:
     if not (REPORTS / study / "run.json").is_file():
         pytest.skip("Se requiere la segunda medición.")
@@ -43,13 +44,9 @@ def test_model_comparison_still_reconstructs(study: Study) -> None:
 
 
 def test_published_comparison_matches_form_defaults() -> None:
-    if not (REPORTS / "panel" / "run.json").is_file():
+    if not (REPORTS / "hundred" / "run.json").is_file():
         pytest.skip("Se requiere la medición final.")
-    choice = audit_holdout(study="panel")
-    assert (DEFAULT_VERSION, DEFAULT_MODEL) == (
-        VERSIONS["panel"][choice],
-        FIXED_MODELS[choice],
-    )
+    assert (DEFAULT_VERSION, DEFAULT_MODEL) == (audit_hundred(), SMALL)
 
 
 def test_invalid_experiment_cannot_replace_previous_reports(tmp_path: Path) -> None:
