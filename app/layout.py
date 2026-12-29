@@ -6,7 +6,7 @@ from typing import Literal
 from app.partition import ELEMENT, WORDS, Partition, stated_partition
 from app.phrases import is_quantity
 
-type Version = Literal["v1", "v2", "v3", "v4", "v5", "v6"]
+type Version = Literal["v1", "v2", "v3", "v4", "v5", "v6", "v7"]
 
 # Every substitution preserves the character positions used for evidence.
 ACCENTS = str.maketrans("áéíóúü", "aeiouu")
@@ -118,7 +118,7 @@ def layout(text: str) -> Partition:
 
 
 def partition_for(text: str, version: Version) -> Partition | None:
-    if version == "v6":
+    if version in {"v6", "v7"}:
         return layout(text)
     if version in {"v4", "v5"}:
         return stated_partition(text, phrases=version == "v5")

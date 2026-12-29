@@ -16,6 +16,7 @@ from app.source import (
     spans,
     verify_source,
 )
+from app.splits import declared_design
 
 type Schema = dict[str, object]
 
@@ -73,8 +74,8 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
             raise SourceError("Usa la cita literal de cada medida en orden.")
         labels.append(entry[span.quote])
     partition = partition_for(text, version)
-    if version == "v6" and partition:
-        labels = grouped_roles(text, candidates, labels, partition)
+    if version in {"v6", "v7"} and partition:
+        labels = grouped_roles(text, candidates, labels, partition, linked=version == "v7")
     elif version == "v3" or partition:
         labels = contextual_roles(text, candidates, labels, partition, phrases=version == "v5")
     items: list[Measurement] = []
@@ -83,7 +84,7 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
         if context := explicit_context(text, span):
             # Keep the literal overhang quote even if a later clause explicitly
             # includes it in the named list. Edge positions always take priority.
-            if version != "v6" or role != "section" or context[0] != "unknown":
+            if version not in {"v6", "v7"} or role != "section" or context[0] != "unknown":
                 role = context[0]
             evidence = context[1]
         if role != "skip":
@@ -97,6 +98,8 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
     complete = assertion[proof] if proof and assertion else None
     if version == "v3":
         complete = completeness(text, complete)
+    if version == "v7" and partition:
+        partition = declared_design(text, partition, sum(m.role == "section" for m in items))
     facts = Facts(
         measurements=items,
         complete_partition=partition.complete if partition else complete,

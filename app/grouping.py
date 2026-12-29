@@ -7,6 +7,7 @@ from app.layout import DIVISION, PIECE, WIDTH, incidental, normalized
 from app.partition import Partition
 from app.phrases import main_phrase
 from app.source import Span
+from app.splits import list_context
 
 AXIS = re.compile(
     r"\b(?:alto|altura|fondo|profundidad|largo|espesor|caida|longitudinal|pendiente|grosor|separacion)\b"
@@ -123,7 +124,12 @@ def _role(
 
 
 def grouped_roles(
-    text: str, candidates: list[Span], labels: list[Label], partition: Partition
+    text: str,
+    candidates: list[Span],
+    labels: list[Label],
+    partition: Partition,
+    *,
+    linked: bool = False,
 ) -> list[Label]:
     plain = normalized(text)
     local = contextual_roles(text, candidates, labels, partition, phrases=True)
@@ -143,6 +149,8 @@ def grouped_roles(
         right = BOUNDARY.split(plain[end:stop])[0]
         if BOUNDARY.search(before):
             previous = None
+        if linked and partition.evidence:
+            left = list_context(left, previous == "section")
         assigned = _role(left, right, previous, local[i], bool(partition.evidence), included)
         local[i] = previous = assigned
         last = end

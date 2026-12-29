@@ -7,6 +7,7 @@ from app.domain import Facts, Role, Unit
 from app.layout import Version, incidental, partition_for
 from app.partition import ALL, COUNT, PARTIAL, WORDS
 from app.phrases import is_quantity
+from app.splits import declared_design
 
 VALUE = re.compile(
     r"(?<![\w+−-])(?<!\d[.,])(?P<value>[0-9]+(?:[.,][0-9]+)?)"
@@ -85,6 +86,9 @@ def verify_source(text: str, facts: Facts, *, version: Version = "v1") -> None:
     available = spans(text)
     partition = partition_for(text, version)
     if partition:
+        if version == "v7":
+            sections = sum(m.role == "section" for m in facts.measurements)
+            partition = declared_design(text, partition, sections)
         if (facts.partition_evidence, facts.complete_partition, facts.declared_section_count) != (
             partition.evidence,
             partition.complete,
@@ -106,8 +110,8 @@ def verify_source(text: str, facts: Facts, *, version: Version = "v1") -> None:
                 break
         else:
             raise SourceError("Copia cada número con su unidad literal una sola vez por mención.")
-    if version in {"v5", "v6"}:
-        quantity = incidental if version == "v6" else is_quantity
+    if version in {"v5", "v6", "v7"}:
+        quantity = incidental if version != "v5" else is_quantity
         available = [
             s for s in available if s.unit is not None or not quantity(text, s.start, s.value)
         ]
