@@ -35,7 +35,7 @@ def test_original_experiment_still_reconstructs() -> None:
     audit()
 
 
-@pytest.mark.parametrize("study", ["holdout", "final"])
+@pytest.mark.parametrize("study", ["holdout", "final", "validation"])
 def test_model_comparison_still_reconstructs(study: Study) -> None:
     if not (REPORTS / study / "run.json").is_file():
         pytest.skip("Se requiere la segunda medición.")
@@ -43,11 +43,11 @@ def test_model_comparison_still_reconstructs(study: Study) -> None:
 
 
 def test_published_comparison_matches_form_defaults() -> None:
-    if not (REPORTS / "validation" / "run.json").is_file():
+    if not (REPORTS / "panel" / "run.json").is_file():
         pytest.skip("Se requiere la medición final.")
-    choice = audit_holdout(study="validation")
+    choice = audit_holdout(study="panel")
     assert (DEFAULT_VERSION, DEFAULT_MODEL) == (
-        VERSIONS["validation"][choice],
+        VERSIONS["panel"][choice],
         FIXED_MODELS[choice],
     )
 

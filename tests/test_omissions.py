@@ -1,28 +1,43 @@
-"""Replay v5 responses as a regression check, never as new model measurements."""
+"""Replay a fixed set of v5 responses even after regenerating the live reports."""
 
+import json
 from pathlib import Path
 
 from app.domain import decide
 from app.extraction import extract
+from app.service import Analysis, Version
+from eval.data import Case, load_cases
 from eval.holdout import OMISSIONS, regression_plan
-from eval.metrics import score
-from eval.report import read_rows
+from eval.metrics import Row, score
 
-OLD = Path("reports/validation/C.jsonl")
+# Final model outputs from reports/validation/C.jsonl at f76adb5.
+FIXTURE = Path(__file__).with_name("v5_validation.json")
+REPLIES: dict[str, str] = json.loads(FIXTURE.read_text(encoding="utf8"))
+
+
+def replay(case: Case, version: Version) -> Row:
+    facts = extract(case.text, REPLIES[case.id], version=version)
+    analysis = Analysis(facts=facts, decision=decide(facts), attempts=[])
+    return score(case, version, analysis, 0)
 
 
 def test_v5_missed_calculations_from_stored_model_output() -> None:
-    previous = read_rows(OLD)
-    ids = {case.id for case, _ in regression_plan()}
-    assert ids == OMISSIONS and len(ids) == 10
-    found = set[str]()
-    for row in previous:
-        if row.case.id not in ids:
-            continue
-        found.add(row.case.id)
-        raw = row.actual.attempts[-1].model_output
-        assert raw and row.case.decision.delta_mm is not None
-        facts = extract(row.case.text, raw, version="v6")
-        analysis = row.actual.model_copy(update={"facts": facts, "decision": decide(facts)})
-        assert score(row.case, "v6", analysis, row.elapsed_ms).correct, row.case.id
-    assert found == ids
+    cases = load_cases("validation")
+    assert set(REPLIES) == {case.id for case in cases}
+    old = [replay(case, "v5") for case in cases]
+    assert sum(row.correct for row in old) == 15
+    missed = {
+        row.case.id
+        for row in old
+        if row.case.decision.delta_mm is not None and row.actual.decision.delta_mm is None
+    }
+    assert missed == OMISSIONS and len(missed) == 10
+    plan = regression_plan()
+    assert {case.id for case, _ in plan} == missed
+    for case, version in plan:
+        assert replay(case, version).correct, case.id
+
+
+def test_v6_preserves_calculations_and_clarifications_on_known_v5_replies() -> None:
+    failures = [case.id for case in load_cases("validation") if not replay(case, "v6").correct]
+    assert failures == []
