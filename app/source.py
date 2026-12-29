@@ -4,7 +4,8 @@ import re
 from dataclasses import dataclass
 
 from app.domain import Facts, Role, Unit
-from app.partition import ALL, COUNT, PARTIAL, WORDS, stated_partition
+from app.layout import Version, incidental, partition_for
+from app.partition import ALL, COUNT, PARTIAL, WORDS
 from app.phrases import is_quantity
 
 VALUE = re.compile(
@@ -80,12 +81,10 @@ def partition_quote(text: str) -> str | None:
     return match[0] if match else None
 
 
-def verify_source(
-    text: str, facts: Facts, *, expanded: bool = False, phrases: bool = False
-) -> None:
+def verify_source(text: str, facts: Facts, *, version: Version = "v1") -> None:
     available = spans(text)
-    if expanded:
-        partition = stated_partition(text, phrases=phrases)
+    partition = partition_for(text, version)
+    if partition:
         if (facts.partition_evidence, facts.complete_partition, facts.declared_section_count) != (
             partition.evidence,
             partition.complete,
@@ -107,13 +106,14 @@ def verify_source(
                 break
         else:
             raise SourceError("Copia cada número con su unidad literal una sola vez por mención.")
-    if phrases:
+    if version in {"v5", "v6"}:
+        quantity = incidental if version == "v6" else is_quantity
         available = [
-            s for s in available if s.unit is not None or not is_quantity(text, s.start, s.value)
+            s for s in available if s.unit is not None or not quantity(text, s.start, s.value)
         ]
     if any(not can_skip(text, s) for s in available):
         raise SourceError("Incluye cada medida aunque le falte la unidad.")
-    if expanded:
+    if partition:
         return  # The extended proof and count were checked together above.
     proof = facts.partition_evidence
     if proof is not None and proof not in text:

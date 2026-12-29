@@ -1,12 +1,12 @@
 """A list of single-key objects preserves duplicate phrases and their source order."""
 
-from typing import Literal
-
 from pydantic import Field
 
 from app.context import Label, completeness, contextual_roles
 from app.domain import Facts, Measurement, StrictModel
-from app.partition import stated_partition
+from app.grouping import grouped_roles
+from app.layout import Version as Version
+from app.layout import partition_for
 from app.source import (
     SourceError,
     can_skip,
@@ -17,7 +17,6 @@ from app.source import (
     verify_source,
 )
 
-type Version = Literal["v1", "v2", "v3", "v4", "v5"]
 type Schema = dict[str, object]
 
 
@@ -73,16 +72,20 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
         if list(entry) != [span.quote]:
             raise SourceError("Usa la cita literal de cada medida en orden.")
         labels.append(entry[span.quote])
-    expanded = version in {"v4", "v5"}
-    phrases = version == "v5"
-    partition = stated_partition(text, phrases=phrases) if expanded else None
-    if version == "v3" or expanded:
-        labels = contextual_roles(text, candidates, labels, partition, phrases=phrases)
+    partition = partition_for(text, version)
+    if version == "v6" and partition:
+        labels = grouped_roles(text, candidates, labels, partition)
+    elif version == "v3" or partition:
+        labels = contextual_roles(text, candidates, labels, partition, phrases=version == "v5")
     items: list[Measurement] = []
     for span, role in zip(candidates, labels, strict=True):
         evidence = span.quote
         if context := explicit_context(text, span):
-            role, evidence = context
+            # Keep the literal overhang quote even if a later clause explicitly
+            # includes it in the named list. Edge positions always take priority.
+            if version != "v6" or role != "section" or context[0] != "unknown":
+                role = context[0]
+            evidence = context[1]
         if role != "skip":
             items.append(
                 Measurement(role=role, raw_value=span.value, unit=span.unit, evidence=evidence)
@@ -100,5 +103,5 @@ def extract(text: str, content: str, *, version: Version = "v1") -> Facts:
         declared_section_count=partition.count if partition else declared(text),
         partition_evidence=partition.evidence if partition else proof,
     )
-    verify_source(text, facts, expanded=expanded, phrases=phrases)
+    verify_source(text, facts, version=version)
     return facts

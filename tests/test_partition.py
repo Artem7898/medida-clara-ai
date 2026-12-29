@@ -42,7 +42,7 @@ def test_partial_beats_count_and_arithmetic() -> None:
     assert facts.complete_partition is False
     assert decide(facts).reason == "incomplete_partition"
     with pytest.raises(SourceError):
-        verify_source(text, facts.model_copy(update={"complete_partition": True}), expanded=True)
+        verify_source(text, facts.model_copy(update={"complete_partition": True}), version="v4")
 
 
 def test_total_by_itself_never_confirms_the_list() -> None:
