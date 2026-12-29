@@ -20,7 +20,7 @@ con WhatsApp, los precios, los planos, las cuentas y las respuestas automáticas
 Antes de cotizar, una persona debe comprobar la función de cada medida en el
 mensaje. La revisión no certifica la seguridad de la estructura.
 
-## Cómo interpreta v6 un mensaje
+## Cómo interpreta v7 un mensaje
 
 1. El formulario y la evaluación usan [`analyze`](../app/service.py). El
    [adaptador de Ollama](../app/provider.py) envía por separado la instrucción
@@ -45,7 +45,10 @@ mensaje. La revisión no certifica la seguridad de la estructura.
    página. En «dos tramos de 2 m y 3 m», ambas cifras pueden ser tramos.
    La posición de una columna respecto de un borde es una referencia. Para contar
    un alero como tramo, el mensaje debe incluirlo expresamente en la división del ancho.
-5. [`decide`](../app/domain.py) exige unidades, un solo valor para el ancho total,
+5. En v7, las [reglas de reparto](../app/splits.py) distinguen el diseño
+   declarado de las medidas ausentes y vinculan los valores de una lista
+   cuando se indica qué cubren. Consulta [P23 y P28](splits.es.md).
+6. [`decide`](../app/domain.py) exige unidades, un solo valor para el ancho total,
    funciones claras y una lista completa de al menos dos tramos. Si se declara una
    cantidad de tramos, debe coincidir. En caso contrario, la aplicación pide una
    aclaración y deja `delta_mm` en `null`. Nunca elige el ancho en función de la suma.
@@ -70,7 +73,9 @@ devuelve HTTP 503 y conserva el texto para reintentar. Revisa `docker compose lo
 - Usa otra copia limpia para conservar los informes publicados. Deja el formulario
   libre mientras mides. Cada evaluación reemplaza sus propios informes después de
   verificarlos y mantiene la versión del formulario.
-- `make eval` compara v1, v5 y v6 en el [panel fijado](../eval/PANEL.md).
+- `make eval` compara v6 y v7 en [100 mensajes fijados](../eval/HUNDRED.md).
+  Se miden aparte las doce regresiones y las diez instrucciones en conflicto.
+- `make eval-v6` compara v1, v5 y v6 en el [panel fijado](../eval/PANEL.md).
   Prueba diez instrucciones en conflicto con la opción elegida y luego repite
   diez cálculos omitidos con v6. Estas series se puntúan por separado.
 - `make eval-v5` repite la [comparación de v5](../eval/VALIDATION.md) entre v1,
@@ -86,7 +91,7 @@ devuelve HTTP 503 y conserva el texto para reintentar. Revisa `docker compose lo
 - Para comparar modelos, fija la versión del extractor, la instrucción, el esquema
   y los mensajes. Rota el orden de los modelos. Registra sus huellas, el equipo,
   la revisión y los [parámetros de generación](../app/provider.py), incluidas la
-  temperatura 0 y la semilla 17. De v3 a v6 se comparte [una instrucción](../app/prompts/v3.txt).
+  temperatura 0 y la semilla 17. De v3 a v7 se comparte [una instrucción](../app/prompts/v3.txt).
   Para aislar el efecto de una regla, mantén fijo el modelo. Define el criterio de
   selección antes de probar mensajes nuevos etiquetados y reserva los ejemplos ya
   examinados para pruebas de regresión.

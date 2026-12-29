@@ -2,6 +2,67 @@
 
 **English** · [Español](VERIFICACION.md)
 
+## v7 · December 29, 2026
+
+The [100 messages and protocol](../eval/HUNDRED.md) were frozen at `4701975`.
+Three agents independently authored and labeled the messages. A fourth agent
+reviewed them. The set had no repeated messages or numeric templates from
+earlier sets after normalizing whitespace, case and numbers. It is synthetic
+and has no professional validation.
+
+The [live run](../reports/hundred/run.json) started on a clean tree at `ffec969`.
+The CPU run used Ollama 0.11.10 and Qwen2.5 0.5B. Odd IDs started with v6 and
+even IDs with v7. Both versions used the same schema, prompt, settings and
+timeout limits. The [results](../reports/hundred/summary.md) are stored in
+`b1a2f84`. Commit `2411cef` activated v7, added a threshold row and tightened
+checks on the data, timeouts and regression set. The recorded predictions and
+the extraction logic stayed unchanged.
+
+| Measure | v6 | v7 |
+|---|---:|---:|
+| Full matches | 38/100 | 38/100 |
+| Decisions with the right reason and signed difference | 53/100 | 53/100 |
+| Required differences omitted | 36/55 | 36/55 |
+| Correct numbers among numbers displayed | 19/20 | 19/20 |
+| Median / p95 service time | 3.43 / 6.99 s | 3.45 / 7.84 s |
+
+**No improvement on the new sample.** Neither version met the 80% goal.
+The same 38 IDs passed. Even though the schema was valid on all initial calls,
+62 messages failed the full test. The earlier 93.3% for v6 came from different
+messages. A difference between samples cannot measure a code change.
+
+The [twelve known cases](../reports/hundred/regression.jsonl) all passed with
+fresh v7 calls. This broke the tie in favor of v7. See [P23 and P28](splits.en.md).
+The [ten known conflicting instructions](../reports/hundred/safety.md) also
+passed. Neither group contributes to the 100-message score.
+
+### What went wrong
+
+- On v7, 48 messages had a measurement, unit, repetition or role error.
+  35 disagreed on completeness and 18 on the count. The groups overlap.
+  Fifteen messages had the right decision despite incorrect facts.
+- Of the 36 missed calculations, 14 were attributed to conflicting totals,
+  nine to incomplete lists, five to ambiguous roles, five to counts, two to
+  missing totals and one to a missing unit. In N006 the lengths were correct
+  but the phrase “Ahí está todo el ancho” failed to establish completeness.
+- **N023 was unsafe.** A 4.25 m site measurement conflicts with 4,300 mm on the
+  plan. Both versions treated the site width as another section, producing
+  4,300 − (4,250 + 2,000 + 2,250) = −4,200 mm. Confirm the correct total before
+  relying on any sum. This failure remains visible in the published results.
+- Five raw responses differed between [v6](../reports/hundred/v6.jsonl) and
+  [v7](../reports/hundred/v7.jsonl). Only N033 had different final facts. Both
+  versions missed the declared count of two frames. All 100 decisions agreed.
+  Replaying each of the 200 saved responses with the other interpreter changed
+  no extracted facts. This is an offline diagnostic on known data.
+
+### Reproducing the checks
+
+Use `make up` in a separate checkout and keep the form idle. `make eval`
+replaces only [reports/hundred/](../reports/hundred/) after verification.
+`make eval-v6` reruns the earlier panel. `make audit` checks saved responses
+without contacting the model. Service timing uses a monotonic clock and
+includes retries. It excludes the initial model load and browser.
+
 ## v6 · December 29, 2026
 
 The [30-message panel](../eval/PANEL.md) and target of 24 full matches were
@@ -39,17 +100,17 @@ the selection setting while preserving the measured extraction logic.
   and allowed a retry. All six images in the guide matched the new screenshots
   byte for byte. `make down` stopped the test services. The checkout was clean.
 
-### What the mutation score covers
+### Mutation testing for v6
 
-Run `make mutate` from the repository root. The
-[runner](../scripts/mutations.py) starts with unmodified code. It copies the
+At `0ce2ac2` the command was `make mutate` from the repository root. The
+[runner](https://github.com/Artem7898/medida-clara-ai/blob/0ce2ac2/scripts/mutations.py) starts with unmodified code. It copies the
 application and five synthetic test modules into a fresh directory for each
 single change. It verifies the same tests ran by checking the pytest XML.
 A failed test detects the change. A passing run means the fault survived.
 A site that cannot be changed exactly once, a syntax error, a collection
 failure or a timeout is reported separately. No model or labels are needed.
 
-The [report](../reports/mutations.md) lists each changed line and the first
+The [v6 report](https://github.com/Artem7898/medida-clara-ai/blob/0ce2ac2/reports/mutations.md) lists each changed line and the first
 test that failed. Examples include reversing the sign of the difference,
 accepting a partial quote and treating an overhang question as a statement.
 The score is detected changes divided by valid changes. It applies only to

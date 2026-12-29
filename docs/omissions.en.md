@@ -33,7 +33,7 @@ means there was no calculation.
   reconstructs the ten omissions
   with v5 and checks both facts and decisions with v6. The
   [fixture](../tests/v5_validation.json) stays fixed if the live reports change.
-- Run `make up` and then `make eval` in a spare clone. The
+- Run `make up` and then `make eval-v6` in a spare clone. The
   [live regression](../reports/panel/regression.jsonl) made new model calls
   for the ten known messages. **10/10** matched both facts and decisions.
   None contributes to the [30 new messages](../reports/panel/summary.md).
@@ -64,3 +64,5 @@ remain in the denominator. The parser was frozen before scoring. Separately,
 the offline replay of the earlier 30 known responses passed 30/30 with v6.
 This checks the interpretation of saved text only. It provides no new estimate
 of performance on unseen messages.
+
+[See how v7 handles P23 and P28](splits.en.md).

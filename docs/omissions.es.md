@@ -32,7 +32,7 @@ que coinciden. Una casilla sin cifra indica que no hubo cálculo.
   guardadas de los 30 casos, incluidos los 16 que requerían una cifra. La prueba reconstruye las diez
   omisiones con v5 y comprueba los hechos y la decisión con v6. Las
   [respuestas de prueba](../tests/v5_validation.json) se conservan al medir de nuevo.
-- Ejecuta `make up` y luego `make eval` en otra copia. La
+- Ejecuta `make up` y luego `make eval-v6` en otra copia. La
   [regresión en vivo](../reports/panel/regression.jsonl) volvió a consultar el
   modelo para los diez mensajes conocidos. En **10/10** coincidieron los hechos
   y la decisión. Ninguno se cuenta entre los [30 mensajes nuevos](../reports/panel/summary.md).
@@ -64,3 +64,5 @@ en el denominador. El extractor se fijó antes de la evaluación. Por separado,
 al reprocesar las 30 respuestas anteriores conocidas, v6 acertó 30/30. Esto
 solo comprueba la interpretación del texto guardado. No aporta una estimación
 adicional del desempeño en mensajes nuevos.
+
+[Cómo trata v7 los casos P23 y P28](splits.es.md).

@@ -18,7 +18,7 @@ The [scope](../SCOPE.md) excludes images, OCR, audio, WhatsApp integration,
 pricing, plans, user accounts and automatic replies. A person must check each
 role against the message before quoting. The check cannot certify structural safety.
 
-## How v6 interprets a message
+## How v7 interprets a message
 
 1. The form and evaluation both use [`analyze`](../app/service.py). The
    [Ollama adapter](../app/provider.py) sends a system prompt and a separate
@@ -41,7 +41,10 @@ role against the message before quoting. The check cannot certify structural saf
    For example, both lengths in “dos tramos de 2 m y 3 m” can be sections.
    A column’s offset from an edge is a reference. To count an overhang as a
    section, the message must explicitly include it in a stated split.
-5. [`decide`](../app/domain.py) requires units, one distinct total, clear roles
+5. In v7 the [split rules](../app/splits.py) separate declared design from
+   missing lengths and link the values in a list introduced by a statement
+   about coverage. See [P23 and P28](splits.en.md) for both examples.
+6. [`decide`](../app/domain.py) requires units, one distinct total, clear roles
    and a complete list of at least two sections. Any stated count must match.
    Otherwise the app asks for clarification and leaves `delta_mm` as `null`.
    It never chooses the width based on which numbers add up.
@@ -66,7 +69,9 @@ and keeps the text for another attempt. Check `docker compose logs ollama`.
 - Use a separate clean checkout to keep published reports intact. Leave the
   form idle during timing. Each evaluation replaces its own reports after
   verification and leaves the form’s version unchanged.
-- `make eval` compares v1, v5 and v6 on the [frozen panel](../eval/PANEL.md).
+- `make eval` compares v6 and v7 on [100 frozen messages](../eval/HUNDRED.md).
+  The twelve regression messages and ten conflicting instructions are separate.
+- `make eval-v6` compares v1, v5 and v6 on the [frozen panel](../eval/PANEL.md).
   It runs the ten conflicting instructions with the selected version, then
   rechecks ten earlier omissions with v6. These cases are scored separately.
 - `make eval-v5` repeats the [v5 comparison](../eval/VALIDATION.md) of v1,
@@ -81,7 +86,7 @@ and keeps the text for another attempt. Check `docker compose logs ollama`.
 - For a new model comparison, hold the extraction version, prompt, schema and
   messages fixed. Rotate model order. Record model digests, hardware, revision
   and [generation settings](../app/provider.py), including temperature 0 and
-  seed 17. Versions v3 through v6 share [one prompt](../app/prompts/v3.txt).
+  seed 17. Versions v3 through v7 share [one prompt](../app/prompts/v3.txt).
   To isolate a rule change, keep the model fixed. Set the selection rule before
   testing on fresh labeled messages and keep previously inspected examples for
   regression checks.

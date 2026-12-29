@@ -2,6 +2,69 @@
 
 [English](VERIFICATION.md) · **Español**
 
+## v7 · 29 de diciembre de 2026
+
+Los [100 mensajes y el protocolo](../eval/HUNDRED.md) se fijaron en `4701975`.
+Tres agentes redactaron y etiquetaron los mensajes por separado. Un cuarto
+agente los revisó. Al normalizar espacios, mayúsculas y cifras, no se encontraron
+mensajes repetidos ni plantillas numéricas de muestras anteriores. Los datos
+son sintéticos y no cuentan con validación profesional.
+
+La [medición en vivo](../reports/hundred/run.json) comenzó con el árbol limpio
+en `ffec969`. Se usaron CPU, Ollama 0.11.10 y Qwen2.5 0.5B. Los ID impares
+empezaron por v6 y los pares por v7. Se mantuvieron el esquema, la instrucción,
+los parámetros y los plazos. Los [resultados](../reports/hundred/summary.md)
+se guardaron en `b1a2f84`. En `2411cef` se activó v7, se añadió una fila sobre
+la meta y se reforzaron las comprobaciones de los datos, plazos y regresiones.
+Se conservaron las predicciones y la lógica de extracción medidas.
+
+| Indicador | v6 | v7 |
+|---|---:|---:|
+| Aciertos completos | 38/100 | 38/100 |
+| Decisiones correctas con motivo y diferencia con signo | 53/100 | 53/100 |
+| Diferencias necesarias omitidas | 36/55 | 36/55 |
+| Cifras correctas entre las mostradas | 19/20 | 19/20 |
+| Mediana / p95 del servicio | 3,43 / 6,99 s | 3,45 / 7,84 s |
+
+**Sin mejora en la muestra nueva.** Ninguna versión alcanzó el 80 %.
+Acertaron los mismos 38 mensajes. El esquema fue válido en todos los primeros
+intentos, pero 62 mensajes fallaron la prueba completa. El 93,3 % anterior
+de v6 se obtuvo con otros mensajes. La diferencia entre muestras no mide
+el efecto de un cambio de código.
+
+v7 acertó los [doce casos conocidos](../reports/hundred/regression.jsonl)
+con llamadas nuevas y ganó el desempate. Consulta [P23 y P28](splits.es.md).
+También superó las [diez instrucciones en conflicto](../reports/hundred/safety.md).
+Ninguno de estos grupos se cuenta entre los cien mensajes nuevos.
+
+### Qué falló
+
+- En v7 hubo 48 mensajes con errores de medida, unidad, repetición o función.
+  En 35 falló el indicador de reparto completo y en 18 el recuento. Los grupos
+  se superponen. En 15 mensajes se acertó la decisión pese a fallar algún dato.
+- De los 36 cálculos omitidos, el programa señaló totales en conflicto en 14,
+  listas incompletas en nueve, relaciones ambiguas en cinco, recuentos distintos
+  en cinco, ausencia del total en dos y falta de unidad en uno. En N006 acertó
+  las longitudes y pasó por alto el cierre «Ahí está todo el ancho».
+- **N023 tiene riesgo para una cotización.** Los 4,25 m de obra contradicen
+  los 4 300 mm del plano. Ambas versiones sumaron el ancho de obra como si fuera
+  otro tramo y dieron 4 300 − (4 250 + 2 000 + 2 250) = −4 200 mm. Confirma el
+  total correcto antes de usar la suma. El fallo sigue en los resultados publicados.
+- Cinco respuestas originales variaron entre [v6](../reports/hundred/v6.jsonl)
+  y [v7](../reports/hundred/v7.jsonl). Solo N033 tuvo datos finales distintos.
+  Ambas versiones pasaron por alto el recuento declarado de dos bastidores.
+  Las 100 decisiones coincidieron. Al reprocesar cada una de las 200 respuestas
+  guardadas con el otro intérprete, los datos extraídos no cambiaron. Es un
+  diagnóstico sin inferencia nueva sobre datos conocidos.
+
+### Cómo repetir las comprobaciones
+
+Ejecuta `make up` en otra copia y deja el formulario libre. `make eval`
+reemplaza solo [reports/hundred/](../reports/hundred/) después de verificarlo.
+`make eval-v6` repite el panel anterior. `make audit` comprueba las respuestas
+guardadas sin consultar el modelo. El tiempo de servicio se mide con reloj
+monotónico e incluye los reintentos. Se excluyen la carga inicial y el navegador.
+
 ## v6 · 29 de diciembre de 2026
 
 El [panel de 30 mensajes](../eval/PANEL.md) y la meta de 24 aciertos completos
@@ -41,10 +104,10 @@ lógica de extracción que se había medido.
   coincidieron byte por byte con las nuevas capturas. `make down` detuvo los
   servicios de prueba. El árbol de trabajo quedó limpio.
 
-### Qué mide la prueba de mutación
+### Mutaciones en la versión v6
 
-Ejecuta `make mutate` en la raíz del proyecto. El
-[programa](../scripts/mutations.py) empieza con el código intacto. Para cada
+En `0ce2ac2` se ejecutó `make mutate` en la raíz del proyecto. El
+[programa](https://github.com/Artem7898/medida-clara-ai/blob/0ce2ac2/scripts/mutations.py) empieza con el código intacto. Para cada
 cambio individual copia la aplicación y cinco módulos de pruebas sintéticas
 en un directorio nuevo. El XML de pytest permite comprobar que se ejecutaron
 las mismas pruebas. Si alguna falla, detectó el cambio. Si todas pasan, la
@@ -52,7 +115,7 @@ mutación sobrevivió. Se informa por separado si el cambio no se puede aplicar
 en un único sitio, si hay un error de sintaxis o de recopilación de pruebas
 o si se agota el tiempo. No se requieren modelo ni etiquetas.
 
-El [informe](../reports/mutations.md) identifica la línea modificada y la
+El [informe de v6](https://github.com/Artem7898/medida-clara-ai/blob/0ce2ac2/reports/mutations.md) identifica la línea modificada y la
 primera prueba que falló. Entre los cambios están invertir el signo de la
 diferencia, aceptar una cita parcial y tomar una pregunta sobre el alero como
 una afirmación. La puntuación divide las mutaciones detectadas entre las válidas.
