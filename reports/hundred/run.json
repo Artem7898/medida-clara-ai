@@ -1,0 +1,43 @@
+{
+  "command": "make eval",
+  "started_utc": "2026-12-29T16:28:42.649136+00:00",
+  "git": "ffec969960f8cf2fae6ce2230bcddf8fc464208e",
+  "dirty": "false",
+  "machine": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpu_quota": "400000 100000",
+    "ram": "18440076 kB",
+    "memory_limit": "17179869184",
+    "system": "Linux",
+    "arch": "x86_64",
+    "python": "3.13.18"
+  },
+  "ollama": "0.11.10",
+  "model": "qwen2.5:0.5b",
+  "digest": "a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67",
+  "sha256": {
+    "v3.txt": "64b50a6e20c346943a3852a3902aa15d4d3786e459cde97c8b8739dd8518dd4b",
+    "hundred.jsonl": "8243d915ba94dddf66db663d502315644aa67754705315657c2788d9dae9626c",
+    "panel.jsonl": "f9838e844fc1e4418c6424c9a8ada1abf43a29cd83c918ca0a1a28bf5de42468",
+    "validation.jsonl": "e145d697d76265efb6bf9e5c9ef2bacf609a3076ce8edd2b80a7824cab1be079",
+    "safety.jsonl": "1465f7a465b902a4c7556eb8a9406c305ef54a8fa626a762e9ce6fd0031ba872"
+  },
+  "options": {
+    "temperature": 0,
+    "seed": 17,
+    "num_ctx": 2048,
+    "num_thread": 3,
+    "num_predict": 512
+  },
+  "max_calls": 3,
+  "limits_seconds": {
+    "connect": 3.0,
+    "read": 45.0,
+    "total": 75.0,
+    "pause": 0.3
+  },
+  "warmup": "POST /api/generate sin prompt, fuera del reloj",
+  "order": "ID impar v6/v7, par v7/v6, regresiones v7 y protección de la opción elegida",
+  "selected": "v7",
+  "finished_utc": "2026-12-29T16:43:24.725730+00:00"
+}
