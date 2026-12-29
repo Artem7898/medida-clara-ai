@@ -1,9 +1,12 @@
+from pathlib import Path
+
 import pytest
 
 from app.domain import Decision, decide
 from app.service import Analysis, Attempt
 from eval.compare import Groups, comparison, select, wrong_deltas
 from eval.data import Case, load_cases
+from eval.holdout import FINAL_MODELS, MODELS, SMALL, check_digests, hashes, paired, rotated
 from eval.metrics import Row, score
 
 DEV = load_cases("dev")
@@ -76,3 +79,41 @@ def test_comparison_tracks_paired_ids_and_missing_tokens() -> None:
     groups["A"] = [lost, failed]
     with pytest.raises(ValueError):
         comparison(groups)
+
+
+def test_final_plan_rotates_by_id_not_input_order() -> None:
+    cases = [DEV[1], DEV[2], DEV[0], DEV[3]]
+    plan = rotated(cases)
+    assert " ".join(v for _, v in plan) == "v3 v4 v1 v4 v1 v3 v1 v3 v4 v1 v3 v4"
+    assert [c.id for c, _ in plan] == [c.id for c in cases for _ in range(3)]
+    assert [v for _, v in paired(cases[:2])] == ["v3", "v1", "v1", "v3"]
+
+
+def test_final_report_and_model_identifiers() -> None:
+    row = score(DEV[0], "v1", success(DEV[0]), 6)
+    groups: Groups = {"A": [row], "B": [row], "C": [row]}
+    final = comparison(groups, final=True)
+    assert "| Diferencias necesarias omitidas | 0/1 | 0/1 | 0/1 |" in final
+    assert "| Diferencias mostradas | 1 | 1 | 1 |" in final
+    assert "C · v4, 0.5B" in final and "ABC, BCA, CAB" in final
+    assert "FINAL.md" in final and "HOLDOUT.md" not in final
+    assert "C · v3, 3B" in comparison(groups)
+    check_digests({SMALL: "a" * 64}, FINAL_MODELS)
+    with pytest.raises(ValueError):
+        check_digests({SMALL: "a" * 64}, MODELS)
+    with pytest.raises(ValueError):
+        check_digests({SMALL: "incompleto"}, FINAL_MODELS)
+
+
+def test_final_study_reuses_prompt_and_hashes_only_its_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    sample = tmp_path / "eval"
+    sample.mkdir()
+    (sample / "safety.jsonl").write_text("s")
+    (sample / "final.jsonl").write_text("f")
+    saved = hashes(final=True)
+    assert set(saved) == {"v1.txt", "v3.txt", "final.jsonl", "safety.jsonl"}
+    (sample / "final.jsonl").write_text("changed")
+    assert saved["final.jsonl"] != hashes(final=True)["final.jsonl"]

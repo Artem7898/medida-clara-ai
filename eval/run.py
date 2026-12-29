@@ -88,7 +88,7 @@ async def run() -> None:
         version.raise_for_status()
         meta: dict[str, object] = {
             "started_utc": datetime.now(UTC).isoformat(),
-            "command": "make eval",
+            "command": "make eval-original",
             "git": os.getenv("CODE_REVISION", "unknown"),
             "dirty": os.getenv("CODE_DIRTY", "unknown"),
             "machine": machine(),

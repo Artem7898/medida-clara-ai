@@ -64,22 +64,32 @@ def _pp(before: int, after: int, n: int) -> str:
     return f"{100 * (after - before) / n:+.1f} pp"
 
 
-def comparison(groups: Groups) -> str:
+def comparison(groups: Groups, *, final: bool = False) -> str:
     chosen = select(groups)
     stats = {arm: totals(groups[arm]) for arm in ARMS}
     columns = [_column(groups[arm], stats[arm]) for arm in ARMS]
+    if final:
+        for arm, column in zip(ARMS, columns, strict=True):
+            needed = [r for r in groups[arm] if r.case.decision.delta_mm is not None]
+            omitted = sum(r.actual.decision.delta_mm is None for r in needed)
+            column["Diferencias necesarias omitidas"] = f"{omitted}/{len(needed)}"
+            column["Diferencias mostradas"] = sum(
+                r.actual.decision.delta_mm is not None for r in groups[arm]
+            )
+    protocol = "FINAL.md" if final else "HOLDOUT.md"
+    arm_c = "v4, 0.5B" if final else "v3, 3B"
     lines = [
-        "# Comparación en la muestra reservada",
+        "# Comparación en la muestra final" if final else "# Comparación en la muestra reservada",
         "",
         f"**Opción elegida · {chosen}**. Se priorizan menos diferencias numéricas incorrectas,",
         "luego más aciertos completos, más decisiones correctas y menor p95, en ese orden.",
         "Si todo coincide, se conserva la primera opción en orden alfabético.",
         "",
-        "[Protocolo](../../eval/HOLDOUT.md) · [Datos de la ejecución](run.json) · "
+        f"[Protocolo](../../eval/{protocol}) · [Datos de la ejecución](run.json) · "
         "[Pruebas de instrucciones en conflicto](safety.md)",
         "",
         "| Indicador | [A · v1, 0.5B](A.jsonl) | [B · v3, 0.5B](B.jsonl) | "
-        "[C · v3, 3B](C.jsonl) |",
+        f"[C · {arm_c}](C.jsonl) |",
         "|---|---:|---:|---:|",
     ]
     for name in columns[0]:
@@ -93,7 +103,13 @@ def comparison(groups: Groups) -> str:
             "",
             "## Cambios sobre los mismos mensajes",
             "",
-            "A → B cambia el extractor. B → C cambia el tamaño de Qwen2.5. A → C cambia ambos.",
+            (
+                "A → B cambia el extractor. B → C añade validaciones en Python con la misma "
+                "instrucción. A → C combina ambos cambios. Se mantiene Qwen2.5 0.5B."
+                if final
+                else "A → B cambia el extractor. B → C cambia el tamaño de Qwen2.5. "
+                "A → C cambia ambos."
+            ),
             "Los cambios se expresan en puntos porcentuales (pp), segunda opción menos primera.",
             "",
             "| Cambio | Diferencias incorrectas | Aciertos completos | Extracción | Decisión | "
@@ -152,8 +168,15 @@ def comparison(groups: Groups) -> str:
             "",
             f"Se midieron {stats[chosen].n} mensajes por opción con reloj monotónico, incluidos",
             "los reintentos, las pausas y el cálculo. Se excluyó la precarga del modelo.",
-            "Los percentiles usan la posición ceil(p × n) desde 1. A y B alternaron el orden",
-            "por ID. C se ejecutó en un bloque aparte. Las latencias son descriptivas.",
+            (
+                "Los percentiles usan la posición ceil(p × n) desde 1. Las tres opciones "
+                "se ejecutaron en serie, en un bloque, rotando el orden por ID "
+                "(ABC, BCA, CAB). Las latencias son descriptivas."
+                if final
+                else "Los percentiles usan la posición ceil(p × n) desde 1. "
+                "A y B alternaron el orden"
+                "\npor ID. C se ejecutó en un bloque aparte. Las latencias son descriptivas."
+            ),
             "",
             "La muestra es sintética e independiente del desarrollo. No permite concluir",
             "significancia estadística ni estimar el rendimiento en obras reales. Las pruebas",
