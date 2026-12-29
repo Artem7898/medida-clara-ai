@@ -10,7 +10,7 @@ up:
 	docker compose build app
 	docker compose up -d --wait --wait-timeout 90 ollama
 	docker compose run --rm -T --no-deps app timeout 1200 python -m app.prepare
-	docker compose up -d --wait --wait-timeout 60 app
+	docker compose up -d --no-deps --force-recreate --wait --wait-timeout 60 app
 	@echo "Abre http://$$(docker compose port app 8000)"
 
 down:

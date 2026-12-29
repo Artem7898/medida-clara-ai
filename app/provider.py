@@ -8,7 +8,8 @@ from pydantic import BaseModel, ValidationError
 
 from app.extraction import schema_for
 
-MODEL = os.getenv("MODEL", "qwen2.5:0.5b")
+DEFAULT_MODEL = "qwen2.5:0.5b"
+MODEL = os.getenv("MODEL", DEFAULT_MODEL)
 URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OPTIONS = {"temperature": 0, "seed": 17, "num_ctx": 2048, "num_thread": 3, "num_predict": 512}
 CONNECT = 3.0
