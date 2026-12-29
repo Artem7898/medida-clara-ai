@@ -2,6 +2,62 @@
 
 [English](VERIFICATION.md) · **Español**
 
+## v6 · 29 de diciembre de 2026
+
+El [panel de 30 mensajes](../eval/PANEL.md) y la meta de 24 aciertos completos
+se fijaron en `78a83ef`. El [experimento en vivo](../reports/panel/run.json)
+se ejecutó en una copia limpia de `91c9ee3` con Ollama 0.11.10 y Qwen2.5 0.5B.
+El [informe](../reports/panel/summary.md) se guardó en `0572d52`.
+En `933d439` se activó la opción elegida en el formulario y se conservó la
+lógica de extracción que se había medido.
+
+- `make eval` dio 8/30 aciertos completos con v1, 26/30 con v5 y 28/30 con
+  v6. Tanto v5 como v6 superaron la meta del 80 %. La mejora con los mismos
+  datos fue de 2/30, equivalente a 6,7 puntos porcentuales. El
+  [análisis de errores](omissions.es.md) explica los dos aciertos adicionales,
+  los dos fallos pendientes y las diez omisiones anteriores.
+- v6 acertó las [diez instrucciones en conflicto](../reports/panel/safety.md)
+  y los [diez cálculos omitidos](../reports/panel/regression.jsonl) en series
+  separadas con el modelo real. Ninguna entra en el resultado del panel.
+- Se clonó `0ce2ac2` sin archivo `.env`. Compose usó un proyecto nuevo y un
+  volumen de modelos vacío. Algunas capas de la imagen estaban en caché.
+  `make up` construyó la imagen, descargó los pesos e inició la aplicación.
+  El formulario devolvió HTTP 200 y se confirmaron `qwen2.5:0.5b` y `v6`.
+- Se recorrió la [guía](guide.es.md) con Playwright, Chromium y el modelo real.
+  Los ejemplos dieron cero, una falta de 5 cm y una pregunta sobre el alero.
+  Al cambiar 75 por 80 cm, la suma volvió a coincidir. Se verificaron el teclado,
+  el foco y el botón desactivado durante la espera. No hubo errores de JavaScript
+  ni desplazamiento horizontal a 320, 375 y 768 píxeles.
+- `make check` superó 173 pruebas, Ruff, la comprobación de formato y Pyright
+  en modo estricto. `make audit` verificó cinco estudios con 420 predicciones
+  de calidad, 50 filas de las diez instrucciones en conflicto repetidas en cada
+  estudio y diez respuestas de regresión adicionales.
+- `make mutate` detectó 26/26 fallos dirigidos con 64 pruebas. No hubo mutaciones
+  supervivientes, inválidas ni tiempos agotados. Los informes de Docker y de
+  Poetry local coincidieron byte por byte.
+- Con Ollama detenido, `make eval` terminó con error. Las huellas SHA-256 de los
+  38 archivos de informes se mantuvieron intactas. El formulario devolvió HTTP
+  503, conservó el mensaje y permitió reintentar. Las seis imágenes de la guía
+  coincidieron byte por byte con las nuevas capturas. `make down` detuvo los
+  servicios de prueba. El árbol de trabajo quedó limpio.
+
+### Qué mide la prueba de mutación
+
+Ejecuta `make mutate` en la raíz del proyecto. El
+[programa](../scripts/mutations.py) empieza con el código intacto. Para cada
+cambio individual copia la aplicación y cinco módulos de pruebas sintéticas
+en un directorio nuevo. El XML de pytest permite comprobar que se ejecutaron
+las mismas pruebas. Si alguna falla, detectó el cambio. Si todas pasan, la
+mutación sobrevivió. Se informa por separado si el cambio no se puede aplicar
+en un único sitio, si hay un error de sintaxis o de recopilación de pruebas
+o si se agota el tiempo. No se requieren modelo ni etiquetas.
+
+El [informe](../reports/mutations.md) identifica la línea modificada y la
+primera prueba que falló. Entre los cambios están invertir el signo de la
+diferencia, aceptar una cita parcial y tomar una pregunta sobre el alero como
+una afirmación. La puntuación divide las mutaciones detectadas entre las válidas.
+Solo describe estos fallos elegidos. No mide la precisión ni la cobertura total.
+
 ## Historial de v5 · 29 de diciembre de 2026
 
 La [validación de v5](../reports/validation/run.json) se ejecutó en `ba60d0d`,

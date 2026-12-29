@@ -2,6 +2,59 @@
 
 **English** · [Español](VERIFICACION.md)
 
+## v6 · December 29, 2026
+
+The [30-message panel](../eval/PANEL.md) and target of 24 full matches were
+committed in `78a83ef`. The [live experiment](../reports/panel/run.json) ran
+on a clean checkout of `91c9ee3` with Ollama 0.11.10 and Qwen2.5 0.5B.
+The [report](../reports/panel/summary.md) was recorded in `0572d52`.
+Commit `933d439` made the selected version the form default. This changed
+the selection setting while preserving the measured extraction logic.
+
+- `make eval` produced 8/30 full matches for v1, 26/30 for v5 and 28/30 for
+  v6. Both v5 and v6 cleared the 80% threshold. The gain on the same data
+  was 2/30, or 6.7 percentage points. The [error analysis](omissions.en.md)
+  covers both gains, both remaining errors and all ten earlier omissions.
+- v6 passed the [ten conflicting instructions](../reports/panel/safety.md)
+  and the [ten known omissions](../reports/panel/regression.jsonl) in separate
+  live runs. Neither group contributes to the 30-message score.
+- The working tree at `0ce2ac2` was cloned without a `.env` file. Compose used
+  a new project and an empty model volume. Some image layers were cached.
+  `make up` built the image, downloaded the weights and started the app.
+  The form returned HTTP 200 and the service reported `qwen2.5:0.5b` and `v6`.
+- Playwright and Chromium exercised the [guide](guide.en.md) with the live
+  model. The examples gave zero, 5 cm short and a question about the overhang.
+  Changing 75 to 80 cm restored a match. Keyboard and focus checks passed.
+  The waiting button was disabled. There were no script errors or horizontal
+  overflow at widths of 320, 375 and 768 pixels.
+- `make check` passed 173 tests, Ruff, formatting and strict Pyright.
+  `make audit` verified five studies, covering 420 quality predictions,
+  50 rows from repeating the ten known conflicting instructions and ten
+  additional regression responses.
+- `make mutate` detected 26/26 targeted faults with 64 tests. None survived,
+  timed out or was invalid. The Docker and local Poetry reports matched byte
+  for byte.
+- With Ollama stopped, `make eval` failed and the SHA-256 hashes of all 38
+  report files stayed unchanged. The form returned HTTP 503, kept the message
+  and allowed a retry. All six images in the guide matched the new screenshots
+  byte for byte. `make down` stopped the test services. The checkout was clean.
+
+### What the mutation score covers
+
+Run `make mutate` from the repository root. The
+[runner](../scripts/mutations.py) starts with unmodified code. It copies the
+application and five synthetic test modules into a fresh directory for each
+single change. It verifies the same tests ran by checking the pytest XML.
+A failed test detects the change. A passing run means the fault survived.
+A site that cannot be changed exactly once, a syntax error, a collection
+failure or a timeout is reported separately. No model or labels are needed.
+
+The [report](../reports/mutations.md) lists each changed line and the first
+test that failed. Examples include reversing the sign of the difference,
+accepting a partial quote and treating an overhang question as a statement.
+The score is detected changes divided by valid changes. It applies only to
+these chosen faults. It does not estimate accuracy or overall code coverage.
+
 ## v5 history · December 29, 2026
 
 The [v5 validation run](../reports/validation/run.json) used a clean working tree
