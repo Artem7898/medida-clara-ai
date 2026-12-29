@@ -6,7 +6,7 @@ services:
     environment:
       OLLAMA_NUM_PARALLEL: 1
     healthcheck:
-      test: ["CMD", "ollama", "list"]
+      test: ["CMD", "env", "OLLAMA_HOST=http://127.0.0.1:11434", "ollama", "list"]
       interval: 3s
       timeout: 3s
       retries: 25
