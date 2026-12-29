@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Medida Clara · Revisión de medidas</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/form.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <div class="logo">
+      <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+        <rect width="40" height="40" rx="10" fill="#2355d8"/>
+        <path d="M7 17 20 9l13 8M11 18v12h18V18M16 30v-5m4 5v-3m4 3v-5" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg> Medida Clara
+    </div>
+    <span class="local">Procesamiento local</span>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <h1>Revisión de medidas</h1>
+    <p>Comprueba si los tramos suman el ancho del techo antes de cotizar.</p>
+  </div>
+  <div class="layout">
+    <form method="post" action="/analyze" class="panel input">
+      <h2><label for="text">Mensaje del cliente</label></h2>
+      <textarea id="text" name="text" required maxlength="{{ limit }}" aria-describedby="help{% if error %} error{% endif %}" placeholder="Pega aquí el mensaje con el ancho y los tramos del techo…">{{ text }}</textarea>
+      <div id="help">Usa m, cm o mm en cada medida. <span id="count">{{ text|length }} / {{ limit }}</span></div>
+      {% if error %}<p id="error" role="alert">{{ error }}</p>{% endif %}
+      <div class="examples">
+        <p>Probar con un ejemplo</p>
+        {% for label, message in examples.items() %}
+        <button type="button" data-example="{{ message }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+      <button type="submit" class="primary">
+        <span>Revisar medidas</span>
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+          <path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <p id="progress" role="status">El mensaje no se guarda ni se envía al cliente.</p>
+    </form>
+
+    <section class="panel output" id="result" tabindex="-1" aria-label="Resultado">
+      {% if not result %}
+      <div class="blank">
+        <img src="/static/roof.svg" width="340" height="195" alt="Croquis de un techo con dos tramos y una cota de ancho total">
+        <h2>Aquí verás la revisión</h2>
+        <p>Podrás comparar las medidas con el mensaje original y ver qué datos conviene confirmar.</p>
+      </div>
+      {% else %}
+      {% set d = result.decision %}
+      <div class="status {{ d.status }}">
+        <span aria-hidden="true">{{ {'consistent':'✓','mismatch':'!','needs_clarification':'?','unavailable':'!'}[d.status] }}</span>
+        <h2>{{ heading }}</h2>
+      </div>
+      {% if result.facts and result.facts.measurements %}
+      <table>
+        <caption>Medidas del mensaje</caption>
+        <thead><tr><th>Fragmento</th><th>Función</th><th>Original</th><th>En mm</th></tr></thead>
+        <tbody>
+        {% for m in result.facts.measurements %}
+        <tr>
+          <td>«{{ m.evidence }}»</td><td>{{ roles[m.role] }}</td>
+          <td>{{ m.raw_value }} {{ m.unit or '(sin unidad)' }}</td>
+          <td>{{ display(m.mm) if m.mm is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if result.facts.partition_evidence %}
+      <p class="proof">Sobre los tramos · «{{ result.facts.partition_evidence }}»</p>
+      {% endif %}
+      {% endif %}
+      {% if d.delta_mm is not none %}
+      <div class="sum">
+        <div><small>Ancho total</small><b>{{ display(d.total_mm) }} mm</b></div>
+        <span>−</span><div><small>Suma de tramos</small><b>{{ display(d.sections_sum_mm) }} mm</b></div>
+        <span>=</span><div><small>Diferencia</small><b>{{ display(d.delta_mm) }} mm</b></div>
+      </div>
+      {% elif d.status == 'unavailable' %}
+      <p role="alert">El modelo local no respondió con datos verificables. Conservamos el texto en el formulario. Espera un momento y vuelve a pulsar «Revisar medidas».</p>
+      {% else %}
+      <p class="note">No se calculó la diferencia. Hace falta confirmar qué medidas se pueden sumar.</p>
+      {% endif %}
+      {% if d.question %}
+      <h3>Pregunta para el cliente</h3>
+      <p class="question">{{ d.question }}</p>
+      {% elif d.status == 'consistent' %}
+      <p class="note">La suma coincide. Verifica las medidas en obra antes de cotizar.</p>
+      {% endif %}
+      <div class="reason">Código de revisión · <code>{{ d.reason }}</code></div>
+      {% endif %}
+    </section>
+  </div>
+  <footer>Esta herramienta revisa los datos y la suma. No evalúa la seguridad de la estructura.</footer>
+</main>
+</body>
+</html>
