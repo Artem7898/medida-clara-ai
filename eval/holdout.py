@@ -1,10 +1,10 @@
-"""Run and audit either the model comparison or the final fixed-model study."""
+"""Run or audit one of three separately frozen, paired studies."""
 
+import argparse
 import asyncio
 import json
 import os
 import re
-import sys
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -15,29 +15,29 @@ import httpx
 from app.prepare import prepare
 from app.provider import CONNECT, OPTIONS, READ, URL, Ollama, local_client
 from app.service import BUDGET, MAX_CALLS, PAUSE, Version, prompt_path
-from eval.compare import ARMS, Arm, Groups, comparison, select
+from eval.compare import ARMS, VERSIONS, Arm, Groups, Study, comparison, select
 from eval.data import Case, load_cases
 from eval.metrics import Row, totals
 from eval.report import REPORTS, read_rows, safety_table, verify_rows
 from eval.run import machine, measure, model_id
 
-FOLDER = REPORTS / "holdout"
-FINAL_FOLDER = REPORTS / "final"
 SMALL = "qwen2.5:0.5b"
 LARGE = "qwen2.5:3b"
 MODELS: dict[Arm, str] = {"A": SMALL, "B": SMALL, "C": LARGE}
-VERSIONS: dict[Arm, Version] = {"A": "v1", "B": "v3", "C": "v3"}
-FINAL_MODELS: dict[Arm, str] = {arm: SMALL for arm in ARMS}
-FINAL_VERSIONS: dict[Arm, Version] = {"A": "v1", "B": "v3", "C": "v4"}
+FIXED_MODELS: dict[Arm, str] = {arm: SMALL for arm in ARMS}
+COMMANDS: dict[Study, str] = {
+    "holdout": "make eval-models",
+    "final": "make eval-lists",
+    "validation": "make eval",
+}
 
 
-def hashes(*, final: bool = False) -> dict[str, str]:
-    versions = FINAL_VERSIONS if final else VERSIONS
-    sample = "final" if final else "holdout"
+def hashes(*, study: Study = "holdout") -> dict[str, str]:
+    versions = VERSIONS[study]
     inputs = list(dict.fromkeys(prompt_path(v) for v in versions.values()))
-    if final and prompt_path("v3") != prompt_path("v4"):
-        raise ValueError("B y C deben compartir la misma instrucción.")
-    inputs.extend(Path("eval") / f"{name}.jsonl" for name in (sample, "safety"))
+    if inputs != [prompt_path("v1"), prompt_path("v3")]:
+        raise ValueError("B y C deben compartir la instrucción v3.")
+    inputs.extend(Path("eval") / f"{name}.jsonl" for name in (study, "safety"))
     return {p.name: sha256(p.read_bytes()).hexdigest() for p in inputs}
 
 
@@ -46,11 +46,11 @@ def paired(cases: list[Case]) -> list[tuple[Case, Version]]:
     return [(case, v) for case in cases for v in (order if int(case.id[1:]) % 2 else order[::-1])]
 
 
-def rotated(cases: list[Case]) -> list[tuple[Case, Version]]:
+def rotated(cases: list[Case], study: Study = "final") -> list[tuple[Case, Version]]:
     plan: list[tuple[Case, Version]] = []
     for case in cases:
         shift = (int(case.id[1:]) - 1) % len(ARMS)
-        plan.extend((case, FINAL_VERSIONS[arm]) for arm in ARMS[shift:] + ARMS[:shift])
+        plan.extend((case, VERSIONS[study][arm]) for arm in ARMS[shift:] + ARMS[:shift])
     return plan
 
 
@@ -61,13 +61,13 @@ def check_digests(digests: dict[str, str], models: dict[Arm, str]) -> None:
         raise ValueError("Faltan identificadores de modelos o tienen un formato incorrecto.")
 
 
-def audit_holdout(folder: Path | None = None, *, final: bool = False) -> Arm:
-    folder = folder or (FINAL_FOLDER if final else FOLDER)
-    models = FINAL_MODELS if final else MODELS
-    versions = FINAL_VERSIONS if final else VERSIONS
+def audit_holdout(folder: Path | None = None, *, study: Study = "holdout") -> Arm:
+    folder = folder or REPORTS / study
+    models = MODELS if study == "holdout" else FIXED_MODELS
+    versions = VERSIONS[study]
     data = json.loads((folder / "run.json").read_text())
     check_digests(data["digests"], models)
-    cases = load_cases("final" if final else "holdout")
+    cases = load_cases(study)
     groups: Groups = {}
     for arm in ARMS:
         groups[arm] = read_rows(folder / f"{arm}.jsonl")
@@ -79,13 +79,13 @@ def audit_holdout(folder: Path | None = None, *, final: bool = False) -> Arm:
     verify_rows(safety, [(case, versions[chosen]) for case in load_cases("safety")])
     if (
         data["selected"] != chosen
-        or data["sha256"] != hashes(final=final)
+        or data["sha256"] != hashes(study=study)
         or data["models"] != models
         or data["prompts"] != versions
     ):
         raise ValueError("Los datos de la ejecución no corresponden a los archivos.")
     for filename, expected in [
-        ("summary.md", comparison(groups, final=final)),
+        ("summary.md", comparison(groups, study=study)),
         ("safety.md", safety_table(safety)),
     ]:
         if (folder / filename).read_text() != expected:
@@ -100,18 +100,18 @@ def publish(
     data: dict[str, object],
     folder: Path | None = None,
     *,
-    final: bool = False,
+    study: Study = "holdout",
 ) -> None:
-    folder = folder or (FINAL_FOLDER if final else FOLDER)
+    folder = folder or REPORTS / study
     folder.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=folder) as temporary:
         stage = Path(temporary)
         for name, rows in {**groups, "safety": safety}.items():
             (stage / f"{name}.jsonl").write_text("".join(r.model_dump_json() + "\n" for r in rows))
-        (stage / "summary.md").write_text(comparison(groups, final=final))
+        (stage / "summary.md").write_text(comparison(groups, study=study))
         (stage / "safety.md").write_text(safety_table(safety))
         (stage / "run.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-        audit_holdout(stage, final=final)
+        audit_holdout(stage, study=study)
         for output in stage.iterdir():
             output.replace(folder / output.name)
 
@@ -121,20 +121,20 @@ def load_model(name: str) -> None:
         prepare(client, name)
 
 
-async def run(*, final: bool = False) -> None:
-    cases = load_cases("final" if final else "holdout")
-    models = FINAL_MODELS if final else MODELS
-    versions = FINAL_VERSIONS if final else VERSIONS
+async def run(*, study: Study = "holdout") -> None:
+    cases = load_cases(study)
+    models = MODELS if study == "holdout" else FIXED_MODELS
+    versions = VERSIONS[study]
     digests: dict[str, str] = {}
     async with local_client() as client:
         version = await client.get("/api/version")
         version.raise_for_status()
         data: dict[str, object] = {
             "started_utc": datetime.now(UTC).isoformat(),
-            "command": "make eval" if final else "make eval-models",
+            "command": COMMANDS[study],
             "git": os.getenv("CODE_REVISION", "unknown"),
             "dirty": os.getenv("CODE_DIRTY", "unknown"),
-            "sha256": hashes(final=final),
+            "sha256": hashes(study=study),
             "machine": machine(),
             "ollama": version.json()["version"],
             "models": models,
@@ -146,7 +146,7 @@ async def run(*, final: bool = False) -> None:
             "warmup": "POST /api/generate sin prompt antes de cada bloque, fuera del reloj",
             "order": (
                 "ABC, BCA, CAB por ID, al final protección de la opción elegida"
-                if final
+                if study != "holdout"
                 else "A/B alternados por ID, luego C, al final protección de la opción elegida"
             ),
         }
@@ -162,31 +162,35 @@ async def run(*, final: bool = False) -> None:
                 raise RuntimeError("Cambió el modelo durante la evaluación.")
             return rows
 
-        combined = await block(SMALL, rotated(cases) if final else paired(cases))
-        groups: Groups = {
-            "A": [r for r in combined if r.version == "v1"],
-            "B": [r for r in combined if r.version == "v3"],
-            "C": (
-                [r for r in combined if r.version == "v4"]
-                if final
-                else await block(LARGE, [(case, "v3") for case in cases])
-            ),
-        }
+        plan = paired(cases) if study == "holdout" else rotated(cases, study)
+        combined = await block(SMALL, plan)
+        groups: Groups = {}
+        for arm in ARMS:
+            if models[arm] == SMALL:
+                groups[arm] = [row for row in combined if row.version == versions[arm]]
+            else:
+                groups[arm] = await block(LARGE, [(case, versions[arm]) for case in cases])
         chosen = select(groups)
         data["selected"] = chosen
         print(f"Protección con la opción {chosen}", flush=True)
         safety = await block(models[chosen], [(c, versions[chosen]) for c in load_cases("safety")])
         data["finished_utc"] = datetime.now(UTC).isoformat()
-        publish(groups, safety, data, final=final)
+        publish(groups, safety, data, study=study)
 
 
 if __name__ == "__main__":
-    is_final = "--final" in sys.argv
-    if "--audit" in sys.argv:
-        audit_holdout(final=is_final)
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--final", action="store_true", help="Comparar v1, v3 y v4.")
+    modes.add_argument("--validation", action="store_true", help="Comparar v1, v4 y v5.")
+    parser.add_argument("--audit", action="store_true", help="Verificar sin generar respuestas.")
+    args = parser.parse_args()
+    selected: Study = "validation" if args.validation else "final" if args.final else "holdout"
+    if args.audit:
+        audit_holdout(study=selected)
     else:
         try:
-            asyncio.run(run(final=is_final))
+            asyncio.run(run(study=selected))
         except (httpx.HTTPError, RuntimeError, ValueError, TimeoutError, KeyError) as exc:
             raise SystemExit(
                 "Medición interrumpida. Se conservan los informes anteriores."

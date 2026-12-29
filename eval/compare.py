@@ -3,11 +3,24 @@
 from decimal import Decimal
 from typing import Literal
 
+from app.service import Version
 from eval.metrics import Row, Stats, changes, totals
 
+type Study = Literal["holdout", "final", "validation"]
 type Arm = Literal["A", "B", "C"]
 ARMS: tuple[Arm, ...] = ("A", "B", "C")
 type Groups = dict[Arm, list[Row]]
+VERSIONS: dict[Study, dict[Arm, Version]] = {
+    "holdout": {"A": "v1", "B": "v3", "C": "v3"},
+    "final": {"A": "v1", "B": "v3", "C": "v4"},
+    "validation": {"A": "v1", "B": "v4", "C": "v5"},
+}
+TITLES: dict[Study, str] = {
+    "holdout": "reservada",
+    "final": "final",
+    "validation": "de validación",
+}
+
 PAIRS: tuple[tuple[Arm, Arm], ...] = (("A", "B"), ("B", "C"), ("A", "C"))
 
 
@@ -64,22 +77,25 @@ def _pp(before: int, after: int, n: int) -> str:
     return f"{100 * (after - before) / n:+.1f} pp"
 
 
-def comparison(groups: Groups, *, final: bool = False) -> str:
+def comparison(groups: Groups, *, study: Study = "holdout") -> str:
     chosen = select(groups)
     stats = {arm: totals(groups[arm]) for arm in ARMS}
     columns = [_column(groups[arm], stats[arm]) for arm in ARMS]
-    if final:
+    if study != "holdout":
         for arm, column in zip(ARMS, columns, strict=True):
             needed = [r for r in groups[arm] if r.case.decision.delta_mm is not None]
-            omitted = sum(r.actual.decision.delta_mm is None for r in needed)
-            column["Diferencias necesarias omitidas"] = f"{omitted}/{len(needed)}"
+            omitted = [r.case.id for r in needed if r.actual.decision.delta_mm is None]
+            column["Diferencias necesarias omitidas"] = f"{len(omitted)}/{len(needed)}"
+            if study == "validation":
+                column["ID de las omisiones"] = _ids(omitted)
             column["Diferencias mostradas"] = sum(
                 r.actual.decision.delta_mm is not None for r in groups[arm]
             )
-    protocol = "FINAL.md" if final else "HOLDOUT.md"
-    arm_c = "v4, 0.5B" if final else "v3, 3B"
+    protocol = study.upper() + ".md"
+    arm_c_size = "3B" if study == "holdout" else "0.5B"
+    versions = VERSIONS[study]
     lines = [
-        "# Comparación en la muestra final" if final else "# Comparación en la muestra reservada",
+        f"# Comparación en la muestra {TITLES[study]}",
         "",
         f"**Opción elegida · {chosen}**. Se priorizan menos diferencias numéricas incorrectas,",
         "luego más aciertos completos, más decisiones correctas y menor p95, en ese orden.",
@@ -88,8 +104,8 @@ def comparison(groups: Groups, *, final: bool = False) -> str:
         f"[Protocolo](../../eval/{protocol}) · [Datos de la ejecución](run.json) · "
         "[Pruebas de instrucciones en conflicto](safety.md)",
         "",
-        "| Indicador | [A · v1, 0.5B](A.jsonl) | [B · v3, 0.5B](B.jsonl) | "
-        f"[C · {arm_c}](C.jsonl) |",
+        f"| Indicador | [A · v1, 0.5B](A.jsonl) | [B · {versions['B']}, 0.5B](B.jsonl) | "
+        f"[C · {versions['C']}, {arm_c_size}](C.jsonl) |",
         "|---|---:|---:|---:|",
     ]
     for name in columns[0]:
@@ -106,7 +122,7 @@ def comparison(groups: Groups, *, final: bool = False) -> str:
             (
                 "A → B cambia el extractor. B → C añade validaciones en Python con la misma "
                 "instrucción. A → C combina ambos cambios. Se mantiene Qwen2.5 0.5B."
-                if final
+                if study != "holdout"
                 else "A → B cambia el extractor. B → C cambia el tamaño de Qwen2.5. "
                 "A → C cambia ambos."
             ),
@@ -172,7 +188,7 @@ def comparison(groups: Groups, *, final: bool = False) -> str:
                 "Los percentiles usan la posición ceil(p × n) desde 1. Las tres opciones "
                 "se ejecutaron en serie, en un bloque, rotando el orden por ID "
                 "(ABC, BCA, CAB). Las latencias son descriptivas."
-                if final
+                if study != "holdout"
                 else "Los percentiles usan la posición ceil(p × n) desde 1. "
                 "A y B alternaron el orden"
                 "\npor ID. C se ejecutó en un bloque aparte. Las latencias son descriptivas."

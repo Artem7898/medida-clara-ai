@@ -4,9 +4,9 @@ import pytest
 
 from app.domain import Decision, decide
 from app.service import Analysis, Attempt
-from eval.compare import Groups, comparison, select, wrong_deltas
+from eval.compare import Groups, Study, comparison, select, wrong_deltas
 from eval.data import Case, load_cases
-from eval.holdout import FINAL_MODELS, MODELS, SMALL, check_digests, hashes, paired, rotated
+from eval.holdout import FIXED_MODELS, MODELS, SMALL, check_digests, hashes, paired, rotated
 from eval.metrics import Row, score
 
 DEV = load_cases("dev")
@@ -92,28 +92,48 @@ def test_final_plan_rotates_by_id_not_input_order() -> None:
 def test_final_report_and_model_identifiers() -> None:
     row = score(DEV[0], "v1", success(DEV[0]), 6)
     groups: Groups = {"A": [row], "B": [row], "C": [row]}
-    final = comparison(groups, final=True)
+    final = comparison(groups, study="final")
     assert "| Diferencias necesarias omitidas | 0/1 | 0/1 | 0/1 |" in final
     assert "| Diferencias mostradas | 1 | 1 | 1 |" in final
     assert "C · v4, 0.5B" in final and "ABC, BCA, CAB" in final
     assert "FINAL.md" in final and "HOLDOUT.md" not in final
     assert "C · v3, 3B" in comparison(groups)
-    check_digests({SMALL: "a" * 64}, FINAL_MODELS)
+    check_digests({SMALL: "a" * 64}, FIXED_MODELS)
     with pytest.raises(ValueError):
         check_digests({SMALL: "a" * 64}, MODELS)
     with pytest.raises(ValueError):
-        check_digests({SMALL: "incompleto"}, FINAL_MODELS)
+        check_digests({SMALL: "incompleto"}, FIXED_MODELS)
 
 
-def test_final_study_reuses_prompt_and_hashes_only_its_sample(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("study", ["final", "validation"])
+def test_fixed_model_reuses_prompt_and_hashes_only_its_sample(
+    study: Study, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     sample = tmp_path / "eval"
     sample.mkdir()
     (sample / "safety.jsonl").write_text("s")
-    (sample / "final.jsonl").write_text("f")
-    saved = hashes(final=True)
-    assert set(saved) == {"v1.txt", "v3.txt", "final.jsonl", "safety.jsonl"}
-    (sample / "final.jsonl").write_text("changed")
-    assert saved["final.jsonl"] != hashes(final=True)["final.jsonl"]
+    dataset = sample / f"{study}.jsonl"
+    dataset.write_text("f")
+    saved = hashes(study=study)
+    assert set(saved) == {"v1.txt", "v3.txt", dataset.name, "safety.jsonl"}
+    dataset.write_text("changed")
+    assert saved[dataset.name] != hashes(study=study)[dataset.name]
+
+
+def test_validation_plan_counts_omitted_and_incorrect_differences_separately() -> None:
+    plan = rotated(DEV[:3], "validation")
+    assert " ".join(v for _, v in plan) == "v1 v4 v5 v4 v5 v1 v5 v1 v4"
+    zero, short, unclear = DEV[:3]
+    rows = [
+        score(zero, "v1", TIMEOUT, 1),
+        with_delta(short, "-50"),
+        with_delta(unclear, "0"),
+    ]
+    report = comparison({"A": rows, "B": rows, "C": rows}, study="validation")
+    assert "B · v4, 0.5B" in report and "C · v5, 0.5B" in report
+    assert "VALIDATION.md" in report
+    assert "| ID de esas diferencias | D02, D03 |" in report
+    assert "| Diferencias necesarias omitidas | 1/2 |" in report
+    assert "| ID de las omisiones | D01 |" in report
+    assert "| Diferencias mostradas | 2 |" in report
