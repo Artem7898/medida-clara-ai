@@ -52,7 +52,7 @@ def _ids(values: list[str]) -> str:
     return ", ".join(values) or "ninguno"
 
 
-def _column(rows: list[Row], stats: Stats) -> dict[str, str | int]:
+def indicator_column(rows: list[Row], stats: Stats) -> dict[str, str | int]:
     return {
         "**Diferencias numéricas incorrectas**": _fraction(wrong_deltas(rows), stats.n),
         "ID de esas diferencias": _ids([row.case.id for row in rows if _wrong_delta(row)]),
@@ -82,7 +82,7 @@ def _pp(before: int, after: int, n: int) -> str:
 def comparison(groups: Groups, *, study: Study = "holdout") -> str:
     chosen = select(groups)
     stats = {arm: totals(groups[arm]) for arm in ARMS}
-    columns = [_column(groups[arm], stats[arm]) for arm in ARMS]
+    columns = [indicator_column(groups[arm], stats[arm]) for arm in ARMS]
     if study != "holdout":
         for arm, column in zip(ARMS, columns, strict=True):
             needed = [r for r in groups[arm] if r.case.decision.delta_mm is not None]

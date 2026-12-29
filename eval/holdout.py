@@ -29,7 +29,7 @@ COMMANDS: dict[Study, str] = {
     "holdout": "make eval-models",
     "final": "make eval-lists",
     "validation": "make eval-v5",
-    "panel": "make eval",
+    "panel": "make eval-v6",
 }
 
 
