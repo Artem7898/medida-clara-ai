@@ -1,5 +1,7 @@
 # Cómo revisar el ancho de un techo
 
+[English](docs/guide.en.md) · [Español](docs/guide.es.md) · [Documentación](docs/README.md)
+
 Medida Clara te ayuda a decidir qué medida confirmar antes de cotizar. Ten a mano
 el mensaje del cliente. Revisa un solo techo por vez.
 
