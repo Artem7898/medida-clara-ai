@@ -9,11 +9,11 @@ from app.extraction import extract
 from app.source import SourceError, partition_quote, spans, verify_source
 
 
-def read(text: str) -> Facts:
+def read(text: str, proposal: str = "other") -> Facts:
     quote = partition_quote(text)
     raw = json.dumps(
         {
-            "measurements": [{span.quote: "other"} for span in spans(text)],
+            "measurements": [{span.quote: proposal} for span in spans(text)],
             "complete_partition": {quote: False} if quote else None,
         }
     )
@@ -86,3 +86,19 @@ def test_a_coverage_statement_can_still_introduce_an_explicit_total() -> None:
     facts = read("Los dos paños juntos cubren todo el ancho: 5 m en total.")
     assert facts.measurements[0].role == "total"
     assert decide(facts).delta_mm is None
+
+
+def test_linked_sizes_resolve_an_unfounded_reference_label() -> None:
+    text = "Ancho 5 m. Dos paños juntos forman el ancho: 3 m el grande y 2 m el chico."
+    assert decide(read(text, "reference")).delta_mm == "0"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Ancho 5 m. El ancho se divide en tres paneles. Solo medí el primero, 2 m.",
+        "Tres partes en total. El ancho se divide en cuatro paneles. Falta medir el último.",
+    ],
+)
+def test_partial_survey_or_conflicting_design_is_not_a_known_split(message: str) -> None:
+    assert read(message).complete_partition is False

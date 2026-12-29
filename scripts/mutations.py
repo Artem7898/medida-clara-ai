@@ -12,6 +12,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = (
     "test_grouping.py",
+    "test_splits.py",
     "test_context.py",
     "test_partition.py",
     "test_phrases.py",
@@ -104,6 +105,23 @@ MUTATIONS = (
         "grouping",
         'and re.match(r"^\\s*de ancho\\b(?! total)", right)',
         "and False",
+    ),
+    Mutation("count_already_met", "splits", "sections >= count", "sections > count"),
+    Mutation("pending_not_required", "splits", "or not PENDING.search(plain)", "or False"),
+    Mutation("ignore_count_doubt", "splits", "or UNCERTAIN_LIST.search(plain)", "or False"),
+    Mutation(
+        "different_plan", "splits", 'or design.start("count") != observed.count_start', "or False"
+    ),
+    Mutation(
+        "pending_as_partial", "splits", "design.end()], True, count", "design.end()], False, count"
+    ),
+    Mutation("ignore_list_intro", "splits", r'left = INTRO.sub(r"\1", left)', "left = left"),
+    Mutation("ignore_size_label", "splits", 'left = AFTER_VALUE.sub("", left)', "left = left"),
+    Mutation(
+        "trust_declared_evidence",
+        "source",
+        "facts.partition_evidence, facts.complete_partition,",
+        "partition.evidence, facts.complete_partition,",
     ),
 )
 
