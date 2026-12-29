@@ -45,3 +45,7 @@ eval eval-v5 eval-original eval-models eval-lists:
 .PHONY: audit
 audit:
 	docker compose run --rm -T --no-deps app sh -ec 'python -m eval.report && python -m eval.holdout --audit && python -m eval.holdout --audit --final && python -m eval.holdout --audit --validation && python -m eval.holdout --audit --panel'
+
+.PHONY: mutate
+mutate:
+	@docker compose run --rm -T --build --no-deps app python scripts/mutations.py

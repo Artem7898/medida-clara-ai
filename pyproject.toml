@@ -28,7 +28,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["app", "eval", "tests"]
+include = ["app", "eval", "tests", "scripts"]
 pythonVersion = "3.13"
 
 [tool.pytest.ini_options]
