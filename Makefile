@@ -23,14 +23,17 @@ check:
 check-local:
 	poetry run sh -ec '$(CHECKS)'
 
-eval:
+eval: EXPERIMENT = eval.holdout
+eval-original: EXPERIMENT = eval.run
+.PHONY: eval-original
+eval eval-original:
 	@revision=$$(git rev-parse HEAD 2>/dev/null || echo unknown); \
 	dirty=unknown; \
 	if state=$$(git status --porcelain 2>/dev/null); then \
 		if [ -n "$$state" ]; then dirty=true; else dirty=false; fi; \
 	fi; \
-	docker compose exec -T -e CODE_REVISION="$$revision" -e CODE_DIRTY="$$dirty" app python -m eval.run
+	docker compose exec -T -e CODE_REVISION="$$revision" -e CODE_DIRTY="$$dirty" -e MODEL=qwen2.5:0.5b app python -m $(EXPERIMENT)
 
 .PHONY: audit
 audit:
-	docker compose run --rm -T --no-deps app python -m eval.report
+	docker compose run --rm -T --no-deps app sh -ec 'python -m eval.report && python -m eval.holdout --audit'

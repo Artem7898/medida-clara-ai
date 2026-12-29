@@ -38,11 +38,11 @@ def machine() -> dict[str, str]:
     }
 
 
-async def model_id(client: httpx.AsyncClient) -> str:
+async def model_id(client: httpx.AsyncClient, model: str = MODEL) -> str:
     response = await client.get("/api/tags")
     response.raise_for_status()
     for item in response.json()["models"]:
-        if item["name"] == MODEL:
+        if item["name"] == model:
             return str(item["digest"])
     raise RuntimeError("No se encontró el modelo local.")
 
